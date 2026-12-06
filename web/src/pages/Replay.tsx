@@ -102,6 +102,7 @@ export default function Replay() {
   const [loading, setLoading] = useState(true)
 
   const [playing, setPlaying] = useState(false)
+  const [feedOpen, setFeedOpen] = useState(true)
   const [tick, setTick] = useState(0)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -497,18 +498,27 @@ export default function Replay() {
           </div>
         </div>
 
-        <aside className="kill-feed card">
-          <h3>Abates — Round {roundNum}</h3>
-          {roundKills.length === 0 && <p className="muted small">Sem kills neste round.</p>}
-          <ul>
-            {roundKills.map((k) => (
-              <li key={k.id}>
-                <span className="muted small">{fmt(tickRange.end > tickRange.start ? ((k.tick ?? tickRange.start) - tickRange.start) / TICK_RATE : 0)}</span>{' '}
-                {k.attacker_name ?? 'Mundo'} <WeaponIcon weapon={k.weapon} size={16} /> {k.headshot && <HsIcon />}{k.is_teamkill ? ' TK' : ''} → {k.victim_name ?? '?'}
-              </li>
-            ))}
-          </ul>
-        </aside>
+        {feedOpen ? (
+          <aside className="kill-feed card">
+            <div className="feed-head">
+              <h3>Abates — Round {roundNum}</h3>
+              <button className="link" onClick={() => setFeedOpen(false)} title="Recolher">–</button>
+            </div>
+            {roundKills.length === 0 && <p className="muted small">Sem kills neste round.</p>}
+            <ul>
+              {roundKills.map((k) => (
+                <li key={k.id}>
+                  <span className="muted small">{fmt(tickRange.end > tickRange.start ? ((k.tick ?? tickRange.start) - tickRange.start) / TICK_RATE : 0)}</span>{' '}
+                  {k.attacker_name ?? 'Mundo'} <WeaponIcon weapon={k.weapon} size={16} /> {k.headshot && <HsIcon />}{k.is_teamkill ? ' TK' : ''} → {k.victim_name ?? '?'}
+                </li>
+              ))}
+            </ul>
+          </aside>
+        ) : (
+          <button className="feed-toggle" onClick={() => setFeedOpen(true)} title="Mostrar abates">
+            Abates ({roundKills.length}) ▸
+          </button>
+        )}
       </div>
     </div>
   )

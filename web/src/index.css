@@ -175,3 +175,12 @@ table.table th.sortable:hover { color: var(--text); }
 }
 .round-picker button:hover { border-color: var(--accent); }
 .round-picker button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+.feed-head { display: flex; align-items: center; justify-content: space-between; }
+.feed-head h3 { margin: 0; }
+.feed-toggle {
+  align-self: flex-start; writing-mode: vertical-rl; padding: 0.6rem 0.4rem;
+  background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--muted); cursor: pointer; font-size: 0.8rem;
+}
+.feed-toggle:hover { color: var(--text); }
