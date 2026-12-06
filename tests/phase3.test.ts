@@ -86,14 +86,17 @@ async function createTestUser(svc: SupabaseClient, tag: string) {
   return { id: data.user.id, email, password }
 }
 
+const clientOpts = {
+  auth: { persistSession: false },
+  realtime: { transport: ws },
+} as any
+
 async function userClient(email: string, password: string): Promise<SupabaseClient> {
-  const c = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false },
-  })
+  const c = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, clientOpts)
   const { data, error } = await c.auth.signInWithPassword({ email, password })
   if (error) throw error
   return createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false },
+    ...clientOpts,
     global: { headers: { Authorization: `Bearer ${data.session!.access_token}` } },
   })
 }
