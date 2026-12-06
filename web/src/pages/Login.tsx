@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
@@ -8,31 +8,41 @@ export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
-  const { session } = useAuth()
+  const { session, loading } = useAuth()
 
-  if (session) {
-    navigate('/', { replace: true })
-    return null
-  }
+  // Redirect once a session exists (login OR signup with auto-confirm).
+  useEffect(() => {
+    if (!loading && session) navigate('/', { replace: true })
+  }, [session, loading, navigate])
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
+    setNotice(null)
     setBusy(true)
-    const { error } =
-      mode === 'login'
-        ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password })
+
+    if (mode === 'login') {
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      setBusy(false)
+      if (error) setError(friendlyAuthError(error.message))
+      // on success the session effect above redirects
+      return
+    }
+
+    const { data, error } = await supabase.auth.signUp({ email, password })
     setBusy(false)
     if (error) {
-      setError(
-        mode === 'signup' && error.message.toLowerCase().includes('already')
-          ? 'Este e-mail já está cadastrado. Faça login.'
-          : error.message,
-      )
+      setError(friendlyAuthError(error.message))
+      return
     }
+    if (data.session) {
+      // Email confirmation disabled — session already active, effect redirects.
+      return
+    }
+    setNotice('Conta criada! Confirme seu e-mail e depois faça login.')
   }
 
   return (
@@ -66,11 +76,7 @@ export default function Login() {
         </label>
 
         {error && <p className="error">{error}</p>}
-        {mode === 'signup' && (
-          <p className="muted small">
-            Se o cadastro por e-mail estiver habilitado com confirmação, você receberá um link.
-          </p>
-        )}
+        {notice && <p className="notice">{notice}</p>}
 
         <button type="submit" disabled={busy}>
           {busy ? 'Aguarde...' : mode === 'login' ? 'Entrar' : 'Cadastrar'}
@@ -82,6 +88,7 @@ export default function Login() {
           onClick={() => {
             setMode(mode === 'login' ? 'signup' : 'login')
             setError(null)
+            setNotice(null)
           }}
         >
           {mode === 'login' ? 'Não tem conta? Cadastre-se' : 'Já tem conta? Entrar'}
@@ -89,4 +96,13 @@ export default function Login() {
       </form>
     </div>
   )
+}
+
+function friendlyAuthError(message: string): string {
+  const m = message.toLowerCase()
+  if (m.includes('invalid login')) return 'E-mail ou senha incorretos.'
+  if (m.includes('already registered') || m.includes('already been registered'))
+    return 'Este e-mail já está cadastrado. Faça login.'
+  if (m.includes('email not confirmed')) return 'Confirme seu e-mail antes de entrar.'
+  return message
 }

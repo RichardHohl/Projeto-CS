@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 
@@ -24,7 +24,17 @@ interface MatchPlayer {
   opening_duel_win_percent: number
   kills_per_round: number
   clutches: number
+  clutch_lost: number
   grenades_thrown: number
+  assists: number
+  flash_assists: number
+  kast_percent: number
+  rating: number
+  multi_kills_2: number
+  multi_kills_3: number
+  multi_kills_4: number
+  aces: number
+  utility_damage: number
   mvps: number
   rounds_played: number
   players: { name: string } | null
@@ -54,6 +64,8 @@ export default function MatchDetail() {
   const [rounds, setRounds] = useState<Round[]>([])
   const [kills, setKills] = useState<Kill[]>([])
   const [loading, setLoading] = useState(true)
+  const [sortKey, setSortKey] = useState<keyof MatchPlayer>('kd')
+  const [sortDir, setSortDir] = useState<1 | -1>(-1)
 
   useEffect(() => {
     if (!id) return
@@ -64,7 +76,7 @@ export default function MatchDetail() {
       supabase.from('kills').select('*').eq('match_id', id).order('round_number').order('tick'),
     ]).then(([m, p, r, k]) => {
       setMatch(m.data as Match | null)
-      setPlayers(((p.data ?? []) as MatchPlayer[]).sort((a, b) => b.kd - a.kd))
+      setPlayers((p.data ?? []) as MatchPlayer[])
       setRounds((r.data ?? []) as Round[])
       setKills((k.data ?? []) as Kill[])
       setLoading(false)
@@ -73,6 +85,30 @@ export default function MatchDetail() {
 
   if (loading) return <div className="center muted">Carregando partida...</div>
   if (!match) return <div className="center muted">Partida não encontrada.</div>
+
+  const sortedPlayers = useMemo(() => {
+    const val = (p: MatchPlayer): number | string => {
+      if (sortKey === 'players') return p.players?.name ?? p.steamid64
+      const v = p[sortKey]
+      return typeof v === 'number' ? v : String(v ?? '')
+    }
+    return [...players].sort((a, b) => {
+      const va = val(a)
+      const vb = val(b)
+      const cmp = typeof va === 'number' && typeof vb === 'number'
+        ? va - vb
+        : String(va).localeCompare(String(vb))
+      return cmp * sortDir
+    })
+  }, [players, sortKey, sortDir])
+
+  const toggleSort = (key: keyof MatchPlayer) => {
+    if (key === sortKey) setSortDir((d) => (d === 1 ? -1 : 1))
+    else {
+      setSortKey(key)
+      setSortDir(-1)
+    }
+  }
 
   const killsByRound = new Map<number, Kill[]>()
   for (const k of kills) {
@@ -103,27 +139,34 @@ export default function MatchDetail() {
       <p className="muted small">{match.demo_filename}</p>
 
       <h2>Scoreboard</h2>
+      <p className="muted small">
+        Rating = aproximação comunitária do HLTV Rating 2.0 (fórmula oficial é confidencial).
+        Clique nos cabeçalhos para ordenar.
+      </p>
       <div className="table-wrap">
         <table className="table">
           <thead>
             <tr>
-              <th>Jogador</th>
-              <th>Time</th>
-              <th>K</th>
-              <th>D</th>
-              <th>K/D</th>
-              <th>ADR</th>
-              <th>HS%</th>
-              <th>Opening</th>
-              <th>OD%</th>
-              <th>K/R</th>
-              <th>Clutch</th>
-              <th>Nades</th>
-              <th>MVPs</th>
+              <Th k="players" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Jogador" />
+              <Th k="side" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Time" />
+              <Th k="kills" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="K" />
+              <Th k="deaths" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="D" />
+              <Th k="assists" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="A" />
+              <Th k="flash_assists" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="FA" />
+              <Th k="kd" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="K/D" />
+              <Th k="adr" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="ADR" />
+              <Th k="headshot_percent" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="HS%" />
+              <Th k="opening_duel_win_percent" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="OD%" />
+              <Th k="kast_percent" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="KAST" />
+              <Th k="rating" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Rating" />
+              <Th k="multi_kills_2" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="2k/3k/4k/A" />
+              <Th k="clutches" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Clutch W/L" />
+              <Th k="utility_damage" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Util dmg" />
+              <Th k="mvps" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="MVPs" />
             </tr>
           </thead>
           <tbody>
-            {players.map((p) => (
+            {sortedPlayers.map((p) => (
               <tr key={p.steamid64}>
                 <td>
                   <Link to={`/matches/${id}/player/${p.steamid64}`}>
@@ -133,16 +176,21 @@ export default function MatchDetail() {
                 <td>{p.side ?? '—'}</td>
                 <td>{p.kills}</td>
                 <td>{p.deaths}</td>
-                <td>{p.kd.toFixed(2)}</td>
+                <td>{p.assists}</td>
+                <td>{p.flash_assists}</td>
+                <td>{Number(p.kd).toFixed(2)}</td>
                 <td>{Number(p.adr).toFixed(1)}</td>
                 <td>{Number(p.headshot_percent).toFixed(1)}</td>
-                <td>
-                  {p.opening_duels_won}/{p.opening_duels_lost}
-                </td>
                 <td>{Number(p.opening_duel_win_percent).toFixed(1)}</td>
-                <td>{Number(p.kills_per_round).toFixed(2)}</td>
-                <td>{p.clutches}</td>
-                <td>{p.grenades_thrown}</td>
+                <td>{Number(p.kast_percent).toFixed(1)}</td>
+                <td>{Number(p.rating).toFixed(2)}</td>
+                <td>
+                  {p.multi_kills_2}/{p.multi_kills_3}/{p.multi_kills_4}/{p.aces}
+                </td>
+                <td>
+                  {p.clutches}/{p.clutch_lost}
+                </td>
+                <td>{Number(p.utility_damage).toFixed(0)}</td>
                 <td>{p.mvps}</td>
               </tr>
             ))}
@@ -186,5 +234,26 @@ export default function MatchDetail() {
         })}
       </ul>
     </div>
+  )
+}
+
+function Th({
+  k,
+  label,
+  sortKey,
+  sortDir,
+  onSort,
+}: {
+  k: keyof MatchPlayer
+  label: string
+  sortKey: keyof MatchPlayer
+  sortDir: 1 | -1
+  onSort: (k: keyof MatchPlayer) => void
+}) {
+  return (
+    <th className="sortable" onClick={() => onSort(k)}>
+      {label}
+      {sortKey === k ? (sortDir === -1 ? ' ↓' : ' ↑') : ''}
+    </th>
   )
 }

@@ -1,6 +1,6 @@
 # SPEC — CS2 Demo Analyzer
 
-Última atualização: fase 3 (web app — login, upload, fila de jobs, RLS).
+Última atualização: fase 4A (parser otimizado, novas stats, progresso do job).
 
 ## Visão geral
 
@@ -136,22 +136,75 @@ tick (`X`, `Y`, `is_alive`, `team_num`, `mvps`).
 9. **Demo original**: processada localmente/worker e descartada. Nada de
    `.dem` no Supabase Storage (limite de 50 MB do plano grátis).
 
-10. **Performance**: cada chamada `parseEvent`/`parseGrenades`/`parseTicks`
-    relê o arquivo (~6 scans por demo). Para o MVP aceitável; um worker
-    futuro pode combinar chamadas com `parseEvents`.
+10. **Performance** — OTIMIZADO NA FASE 4A. Medido na demo de 440 MB
+    (FURIA x NAVI, Ancient):
+
+    | Versão | Tempo de parse | Pico de memória |
+    |---|---|---|
+    | Antes (7 passagens) | ~17.9 s | ~8.8 GB |
+    | Depois | **~0.6 s** | **~0.6 GB** |
+
+    Mudanças:
+    - Os 4 `parseEvent` + `parseGrenades` viraram UMA chamada `parseEvents`
+      com 5 eventos (`player_death`, `player_hurt`, `round_start`,
+      `round_end`, `grenade_thrown`).
+    - Granadas agora vêm do evento de jogo `grenade_thrown` (1 linha por
+      throw, com tipo da arma) em vez de `parseGrenades`, que materializava
+      ~3.2 M linhas de trajetória por tick por entidade. Bônus: contagem
+      mais exata e tipo de granada real.
+    - `parseTicks` continua separado (só ~30 ticks amostrados, barato).
+    - Trade-off: perdemos as trajetórias de granadas em memória — se o
+      replay 2D precisar delas, será uma passada extra só na hora do replay.
+
+11. **Assists** — crédito NATIVO do jogo: `player_death` traz
+    `assister_steamid`/`assister_team_num`/`assistedflash`. Só contamos
+    assists de INIMIGO (assister de time diferente da vítima) — mesmo
+    filtro do ADR. Flash assists = assists com `assistedflash`.
+
+12. **KAST** — % de rounds com Kill (inimigo, sem TK), Assist, Sobrevivência
+    (vivo no fim do round) ou Morte Trocada. Trade: um teammate do morto
+    mata o assassino dentro de 5s (320 ticks) após a morte — mesma janela
+    usada pelo HLTV/Leetify.
+
+13. **Rating** — "Rating 2.0 (aproximação)": a fórmula oficial do HLTV é
+    CONFIDENCIAL. Usamos a fórmula reverse-engineered pela comunidade
+    (dave.xn--tckwe / flashed.gg), amplamente validada:
+
+        impact  = 2.13*KPR + 0.42*APR - 0.41
+        rating  = 0.0073*KAST% + 0.3591*KPR - 0.5329*DPR
+                + 0.2372*impact + 0.0032*ADR + 0.1587
+
+    KPR/DPR/APR = kills/deaths/assists por round; KAST em %; resultado
+    arredondado, mínimo 0. Esperar diferenças de ~0.05-0.15 vs HLTV por
+    diferenças de definição de KAST/trade.
+
+14. **Multikills** — kills por round por jogador: exatamente 2/3/4 ou
+    5+ (ace). Teamkills contam (são kills do atacante).
+
+15. **Clutch perdido** — APROXIMAÇÃO: o ÚLTIMO death do time perdedor no
+    round, desde que o time perdedor tenha 0 sobreviventes no fim do
+    round (logo o morto era o último vivo). Não amostramos vivo/morto no
+    meio do round — um jogador pode ter morrido "sozinho" sem ser clutch
+    real em casos raros (ex.: morreu depois do round decidido).
+
+16. **Dano de utilidade** — dano efetivo (com cap de HP, igual ADR) feito
+    com granadas (he/flash/molotov/incendiary/decoy/smoke), só inimigos.
 
 ## Schema do banco
 
 `20261206000000_init.sql` + `20261207000000_add_winner_team.sql` +
-`20261208000000_phase3_users_jobs_rls.sql`:
+`20261208000000_phase3_users_jobs_rls.sql` +
+`20261209000000_phase4a_stats_progress.sql`:
 
 - **matches** — 1 linha por demo processada: `user_id` (dono, auth.users),
   mapa, servidor, placar por time, nº rounds.
 - **jobs** — fila de processamento: `user_id`, `filename`, `status`
-  (pending/processing/done/failed), `error`, `match_id`.
+  (pending/processing/done/failed), `error`, `match_id`, `progress` (0-100)
+  e `stage` (etapa atual em pt-BR).
 - **players** — catálogo compartilhado por `steamid64` (leitura p/ todos).
-- **match_players** — estatísticas por jogador naquela partida (K/D, ADR,
-  HS%, opening duels, K/R, clutches, granadas, MVPs, side inicial).
+- **match_players** — estatísticas por jogador naquela partida: K/D, ADR,
+  HS%, opening duels, K/R, clutches W/L, granadas, assists, flash assists,
+  KAST, rating, multikills (2k/3k/4k/ace), dano de utilidade, MVPs, side.
 - **rounds** — 1 linha por round: vencedor (lado T/CT + time A/B), tick
   final, placar parcial.
 - **kills** — 1 linha por morte: atacante/vítima (steamid+nome), arma,
@@ -185,15 +238,21 @@ sempre confirmar que a página do HLTV é da MESMA partida (placar/data).
 
 ## O que falta (próximos passos)
 
-1. **Stats avançadas** — KAST, assists, first kills, rating, nades por
-   tipo, clutch 1vX real, trades, utility.
-2. **Validação adicional** — demo m2-nuke e mais partidas.
-3. **Progresso real do job** — hoje o status é pending/processing/done;
-   dá para expor % via Realtime ou etapa do pipeline.
+1. **Validação HLTV das novas stats** — comparar KAST, assists, rating e
+   multikills com o HLTV nas demos de /fixtures (referência a pedir ao
+   usuário). Clutch perdido é aproximação (ver decisão 15).
+2. **Stats restantes** — first kills, trades (kill após morte de teammate),
+   damage por zona do mapa, nade utility detalhada (smoke no plant etc.).
+3. **Reprocessar partidas antigas** — o schema mudou; partidas salvas antes
+   da 4A não têm as colunas novas. Como a demo é apagada após o upload, o
+   caminho é re-enviar a demo (ou guardar cópia local e usar
+   `npm run analyze -- <demo> --save`, que cria uma nova partida).
 4. **Deploy** — hoje tudo roda local (`npm run dev`); worker e uploads/
-   precisam de hospedagem (a demo temporária mora no disco do servidor).
+   precisam de hospedagem.
 5. **Replay 2D** — ticks de posição (`parseTicks` com X/Y/Z) + render no
-   mapa (radar-style, igual Scope).
+   mapa (radar-style, igual Scope). Nota: `kills` já guarda X/Y/Z dos
+   dois lados; trajetórias de granada não são mais parseadas (ver
+   decisão 10) — o replay pode re-parsear se precisar.
 6. **FACEIT** — integração para baixar demos automaticamente.
 7. **Google OAuth** — login social (Supabase Auth, configuração no painel).
 

@@ -203,7 +203,17 @@ export function computeMatchStats(demo: ParsedDemo): MatchAnalysis {
         openingDuelWinPercent: 0,
         killsPerRound: 0,
         clutches: 0,
+        clutchLost: 0,
         grenadesThrown: 0,
+        assists: 0,
+        flashAssists: 0,
+        kastPercent: 0,
+        rating: 0,
+        multiKills2: 0,
+        multiKills3: 0,
+        multiKills4: 0,
+        aces: 0,
+        utilityDamage: 0,
         mvps: 0,
         roundsPlayed: totalRounds,
       }
@@ -315,6 +325,172 @@ export function computeMatchStats(demo: ParsedDemo): MatchAnalysis {
     }
   }
 
+  // ---- assists (native game credit on player_death) ----------------------
+  // The demo records assister_steamid/assister_team_num on kills. We only
+  // count ENEMY assists (assister on a different team than the victim) —
+  // same convention as damage/ADR.
+  const kastRounds = new Map<string, Set<number>>() // steamid -> qualifying rounds
+  const kastAdd = (sid: string | undefined, rn: number | undefined) => {
+    if (!sid || rn == null || rn <= 0) return
+    const set = kastRounds.get(sid) ?? new Set<number>()
+    set.add(rn)
+    kastRounds.set(sid, set)
+  }
+
+  for (const d of playDeaths) {
+    const vic = d.victimSteamid
+    const atk = d.attackerSteamid
+    if (atk && atk !== vic) {
+      // enemy kill (teamkills excluded via team numbers when known)
+      const isTK =
+        d.attackerTeamNum != null && d.victimTeamNum != null && d.attackerTeamNum === d.victimTeamNum
+      if (!isTK) kastAdd(atk, d.roundNumber)
+    }
+    const assister = d.assisterSteamid
+    if (
+      assister &&
+      vic &&
+      assister !== vic &&
+      d.assisterTeamNum != null &&
+      d.victimTeamNum != null &&
+      d.assisterTeamNum !== d.victimTeamNum
+    ) {
+      const s = ensure(assister, d.assisterName)
+      s.assists++
+      if (d.assistedFlash) s.flashAssists++
+      kastAdd(assister, d.roundNumber)
+    }
+  }
+
+  // ---- KAST: survive + traded --------------------------------------------
+  // Team membership per round comes from the alive-at-round-end samples
+  // (team_num is the CURRENT side, which swaps at halftime/OT).
+  const teamByRound = new Map<number, Map<string, number>>()
+  for (const [rn, rows] of demo.aliveAtRoundEnd) {
+    const m = new Map<string, number>()
+    for (const r of rows) if (r.teamNum != null) m.set(r.steamid, r.teamNum)
+    teamByRound.set(rn, m)
+  }
+
+  // index kills by (round, victim) for the trade lookup
+  const killsByVictim = new Map<string, { tick: number; attackerSteamid?: string }[]>()
+  for (const k of kills) {
+    if (!k.victimSteamid || !k.attackerSteamid || k.isWorldKill) continue
+    const key = `${k.roundNumber}|${k.victimSteamid}`
+    const arr = killsByVictim.get(key) ?? []
+    arr.push({ tick: k.tick, attackerSteamid: k.attackerSteamid })
+    killsByVictim.set(key, arr)
+  }
+
+  const TRADE_WINDOW_TICKS = 5 * 64 // 5 seconds at 64 tick
+  for (const d of playDeaths) {
+    const vic = d.victimSteamid
+    const atk = d.attackerSteamid
+    const rn = d.roundNumber
+    if (!vic || !atk || rn == null) continue
+    if (d.attackerTeamNum != null && d.victimTeamNum != null && d.attackerTeamNum === d.victimTeamNum) {
+      continue // teamkill — not a trade situation
+    }
+    // Traded: a teammate kills YOUR killer within 5s after your death.
+    const candidates = killsByVictim.get(`${rn}|${atk}`) ?? []
+    const teams = teamByRound.get(rn)
+    const traded = candidates.some((k) => {
+      if (k.tick < d.tick || k.tick > d.tick + TRADE_WINDOW_TICKS) return false
+      if (!teams || !k.attackerSteamid) return true // no team info — assume enemy
+      return teams.get(k.attackerSteamid) === d.victimTeamNum
+    })
+    if (traded) kastAdd(vic, rn)
+  }
+
+  // Survived: alive at round end.
+  for (const [rn, rows] of demo.aliveAtRoundEnd) {
+    for (const r of rows) {
+      if (r.isAlive) kastAdd(r.steamid, rn)
+    }
+  }
+
+  for (const s of stats.values()) {
+    const q = kastRounds.get(s.steamid)?.size ?? 0
+    s.kastPercent = totalRounds > 0 ? (q / totalRounds) * 100 : 0
+  }
+
+  // ---- multikills: exactly 2/3/4 kills or an ace (5) in one round ---------
+  const killsPerRoundByPlayer = new Map<string, number>()
+  for (const k of kills) {
+    if (!k.attackerSteamid || k.isWorldKill || k.roundNumber == null) continue
+    const key = `${k.attackerSteamid}|${k.roundNumber}`
+    killsPerRoundByPlayer.set(key, (killsPerRoundByPlayer.get(key) ?? 0) + 1)
+  }
+  for (const [key, n] of killsPerRoundByPlayer) {
+    const sid = key.slice(0, key.lastIndexOf('|'))
+    const s = ensure(sid)
+    if (n === 2) s.multiKills2++
+    else if (n === 3) s.multiKills3++
+    else if (n === 4) s.multiKills4++
+    else if (n >= 5) s.aces++
+  }
+
+  // ---- clutch lost --------------------------------------------------------
+  // The LAST death of the losing team in a round was the last player alive —
+  // if the losing team had no survivors at round end, that death was a
+  // failed clutch attempt. (Approximation: we only sample alive state at
+  // round end, not mid-round.)
+  const lastDeathByRoundTeam = new Map<string, Row>()
+  for (const d of playDeaths) {
+    if (d.roundNumber == null || d.victimSteamid == null || d.victimTeamNum == null) continue
+    const key = `${d.roundNumber}|${d.victimTeamNum}`
+    const prev = lastDeathByRoundTeam.get(key)
+    if (!prev || d.tick > (prev.tick ?? 0)) lastDeathByRoundTeam.set(key, d)
+  }
+  for (const [rn, winner] of winnerByRound) {
+    if (!winner) continue
+    const losingTeamNum = winner === 'T' ? CT_NUM : T_NUM
+    const d = lastDeathByRoundTeam.get(`${rn}|${losingTeamNum}`)
+    if (!d?.victimSteamid) continue
+    const loserAlive = (demo.aliveAtRoundEnd.get(rn) ?? []).filter(
+      (r) => r.teamNum === losingTeamNum && r.isAlive,
+    )
+    if (loserAlive.length === 0) ensure(d.victimSteamid, d.victimName).clutchLost++
+  }
+
+  // ---- utility damage ------------------------------------------------------
+  // Effective (HP-capped) damage dealt with grenades, enemy only.
+  const NADE_WEAPONS = new Set([
+    'hegrenade', 'flashbang', 'smokegrenade', 'molotov', 'incgrenade', 'decoy',
+    'weapon_hegrenade', 'weapon_flashbang', 'weapon_smokegrenade',
+    'weapon_molotov', 'weapon_incgrenade', 'weapon_decoy',
+  ])
+  sortedHurts.forEach((h, i) => {
+    if (!h.attackerSteamid || h.attackerSteamid === h.victimSteamid) return
+    if (h.attackerTeamNum != null && h.victimTeamNum != null && h.attackerTeamNum === h.victimTeamNum) {
+      return
+    }
+    const w = String(h.weapon ?? '').toLowerCase()
+    if (!NADE_WEAPONS.has(w)) return
+    const s = ensure(h.attackerSteamid)
+    s.utilityDamage += effectiveByIndex[i]
+  })
+
+  // ---- rating ---------------------------------------------------------------
+  // Community reverse-engineered approximation of HLTV Rating 2.0 — the
+  // official formula is confidential (see SPEC.md). Inputs are per-round
+  // rates over rounds played.
+  for (const s of stats.values()) {
+    const rp = s.roundsPlayed > 0 ? s.roundsPlayed : 1
+    const kpr = s.kills / rp
+    const dpr = s.deaths / rp
+    const apr = s.assists / rp
+    const impact = 2.13 * kpr + 0.42 * apr - 0.41
+    const raw =
+      0.0073 * s.kastPercent +
+      0.3591 * kpr -
+      0.5329 * dpr +
+      0.2372 * impact +
+      0.0032 * s.adr +
+      0.1587
+    s.rating = Math.max(0, Math.round(raw * 100) / 100)
+  }
+
   const players = [...stats.values()]
     .map((s) => ({
       ...s,
@@ -323,6 +499,8 @@ export function computeMatchStats(demo: ParsedDemo): MatchAnalysis {
       headshotPercent: Math.round(s.headshotPercent * 10) / 10,
       openingDuelWinPercent: Math.round(s.openingDuelWinPercent * 10) / 10,
       killsPerRound: Math.round(s.killsPerRound * 100) / 100,
+      kastPercent: Math.round(s.kastPercent * 10) / 10,
+      utilityDamage: Math.round(s.utilityDamage * 10) / 10,
     }))
     .sort((a, b) => b.kills - a.kills)
 

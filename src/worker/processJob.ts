@@ -31,14 +31,37 @@ export async function processJob(job: JobRow, uploadDir: string): Promise<void> 
     .eq('id', job.id)
 
   try {
-    const demo = parseDemo(demoPath)
+    // Coarse stage progress — the parser is a few blocking calls, so we
+    // report per-stage percentages rather than per-tick. Reports are
+    // serialized through a promise chain because parseDemo's callback is
+    // synchronous and cannot await.
+    let chain: Promise<unknown> = Promise.resolve()
+    const report = (pct: number, stage: string) => {
+      chain = chain.then(() =>
+        supabase
+          .from('jobs')
+          .update({ progress: pct, stage, updated_at: new Date().toISOString() })
+          .eq('id', job.id),
+      )
+      return chain
+    }
+
+    await report(10, 'lendo demo')
+    const demo = parseDemo(demoPath, (pct, stage) => void report(pct, stage))
+    await chain
+
+    await report(85, 'calculando estatísticas')
     const match = computeMatchStats(demo)
+
+    await report(95, 'salvando no banco')
     const matchId = await saveMatch(match, demoPath, job.user_id)
 
     await supabase
       .from('jobs')
       .update({
         status: 'done',
+        progress: 100,
+        stage: 'concluído',
         match_id: matchId,
         error: null,
         updated_at: new Date().toISOString(),
@@ -52,6 +75,7 @@ export async function processJob(job: JobRow, uploadDir: string): Promise<void> 
       .from('jobs')
       .update({
         status: 'failed',
+        stage: 'falhou',
         error: message.slice(0, 1000),
         updated_at: new Date().toISOString(),
       })

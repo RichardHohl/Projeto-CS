@@ -15,7 +15,17 @@ interface MatchPlayer {
   opening_duel_win_percent: number
   kills_per_round: number
   clutches: number
+  clutch_lost: number
   grenades_thrown: number
+  assists: number
+  flash_assists: number
+  kast_percent: number
+  rating: number
+  multi_kills_2: number
+  multi_kills_3: number
+  multi_kills_4: number
+  aces: number
+  utility_damage: number
   mvps: number
   rounds_played: number
   players: { name: string } | null
@@ -85,6 +95,12 @@ export default function PlayerMatch() {
         <div className="card stat"><span className="stat-value">{player.opening_duels_won}/{player.opening_duels_lost}</span><span className="muted">Opening duels</span></div>
         <div className="card stat"><span className="stat-value">{Number(player.opening_duel_win_percent).toFixed(1)}%</span><span className="muted">OD%</span></div>
         <div className="card stat"><span className="stat-value">{Number(player.kills_per_round).toFixed(2)}</span><span className="muted">Kills/round</span></div>
+        <div className="card stat"><span className="stat-value">{player.assists}</span><span className="muted">Assists ({player.flash_assists} flash)</span></div>
+        <div className="card stat"><span className="stat-value">{Number(player.kast_percent).toFixed(1)}%</span><span className="muted">KAST</span></div>
+        <div className="card stat"><span className="stat-value">{Number(player.rating).toFixed(2)}</span><span className="muted">Rating*</span></div>
+        <div className="card stat"><span className="stat-value">{player.multi_kills_2}/{player.multi_kills_3}/{player.multi_kills_4}/{player.aces}</span><span className="muted">2k/3k/4k/Ace</span></div>
+        <div className="card stat"><span className="stat-value">{player.clutches}/{player.clutch_lost}</span><span className="muted">Clutch W/L</span></div>
+        <div className="card stat"><span className="stat-value">{Number(player.utility_damage).toFixed(0)}</span><span className="muted">Dano de utilidade</span></div>
         <div className="card stat"><span className="stat-value">{player.clutches}</span><span className="muted">Clutches</span></div>
         <div className="card stat"><span className="stat-value">{player.grenades_thrown}</span><span className="muted">Granadas</span></div>
         <div className="card stat"><span className="stat-value">{player.mvps}</span><span className="muted">MVPs</span></div>

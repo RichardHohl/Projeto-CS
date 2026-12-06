@@ -9,6 +9,8 @@ interface Job {
   status: 'pending' | 'processing' | 'done' | 'failed'
   error: string | null
   match_id: string | null
+  progress: number
+  stage: string
   created_at: string
 }
 
@@ -29,7 +31,7 @@ export default function Upload() {
   async function refresh() {
     const { data } = await supabase
       .from('jobs')
-      .select('id, filename, status, error, match_id, created_at')
+      .select('id, filename, status, error, match_id, progress, stage, created_at')
       .order('created_at', { ascending: false })
       .limit(20)
     setJobs((data ?? []) as Job[])
@@ -110,6 +112,14 @@ export default function Upload() {
             <div>
               <strong>{j.filename}</strong>
               <div className="muted small">{new Date(j.created_at).toLocaleString('pt-BR')}</div>
+              {(j.status === 'pending' || j.status === 'processing') && (
+                <div className="progress">
+                  <div className="progress-bar" style={{ width: `${j.progress ?? 0}%` }} />
+                  <span className="muted small">
+                    {j.progress ?? 0}% — {j.stage ?? ''}
+                  </span>
+                </div>
+              )}
               {j.status === 'failed' && j.error && <div className="error small">{j.error}</div>}
             </div>
             <div className="row-end">

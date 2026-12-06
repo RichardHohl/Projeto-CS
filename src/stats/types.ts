@@ -37,8 +37,18 @@ export interface PlayerMatchStats {
   openingDuelsLost: number
   openingDuelWinPercent: number // 0-100
   killsPerRound: number
-  clutches: number
+  clutches: number // clutch WON: last alive of winning team at round end
+  clutchLost: number // clutch LOST: last death of losing team (see compute.ts)
   grenadesThrown: number
+  assists: number // native game credit: enemy damage that helped a kill
+  flashAssists: number // subset of assists credited via flash damage
+  kastPercent: number // % rounds with Kill/Assist/Survive/Traded
+  rating: number // community reverse-engineered HLTV Rating 2.0 approximation
+  multiKills2: number // rounds with exactly 2 kills
+  multiKills3: number // rounds with exactly 3 kills
+  multiKills4: number // rounds with exactly 4 kills
+  aces: number // rounds with 5 kills
+  utilityDamage: number // effective damage dealt with grenades
   mvps: number
   roundsPlayed: number
 }

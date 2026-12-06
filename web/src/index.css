@@ -25,6 +25,7 @@ a:hover { text-decoration: underline; }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
 .error { color: var(--error); }
+.notice { color: #8fe0b0; }
 code { background: var(--card); padding: 0.1rem 0.35rem; border-radius: 4px; }
 
 .topbar {
@@ -85,3 +86,19 @@ table.table th { color: var(--muted); font-weight: 600; }
 }
 .stat { display: flex; flex-direction: column; gap: 0.2rem; margin-bottom: 0; }
 .stat-value { font-size: 1.4rem; font-weight: 700; }
+
+.progress {
+  position: relative; height: 18px; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 6px; margin-top: 0.4rem;
+  overflow: hidden; max-width: 320px;
+}
+.progress-bar {
+  height: 100%; background: var(--accent); transition: width 0.4s ease;
+}
+.progress span {
+  position: absolute; inset: 0; display: flex; align-items: center;
+  justify-content: center; font-size: 0.72rem;
+}
+
+table.table th.sortable { cursor: pointer; user-select: none; }
+table.table th.sortable:hover { color: var(--text); }
