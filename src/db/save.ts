@@ -1,38 +1,22 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import ws from 'ws'
+import { getServiceClient } from './client.js'
 import type { MatchAnalysis } from '../stats/types.js'
-
-let client: SupabaseClient | null = null
-
-function getClient(): SupabaseClient {
-  if (client) return client
-  const url = process.env.SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) {
-    throw new Error(
-      'Missing SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY. Copy .env.example to .env and fill them in.',
-    )
-  }
-  // Node 20 has no native WebSocket; supabase-js needs `ws` for its
-  // realtime client even though we only use PostgREST here.
-  client = createClient(url, key, {
-    auth: { persistSession: false },
-    realtime: { transport: ws },
-  } as any)
-  return client
-}
 
 /**
  * Persist a parsed match: match row, players, per-player stats, rounds,
  * kills and damage events. Uses the service role key (server-side only —
  * never expose it to the frontend).
  */
-export async function saveMatch(match: MatchAnalysis, demoPath: string): Promise<string> {
-  const supabase = getClient()
+export async function saveMatch(
+  match: MatchAnalysis,
+  demoPath: string,
+  userId?: string,
+): Promise<string> {
+  const supabase = getServiceClient()
 
   const { data: matchRow, error: matchErr } = await supabase
     .from('matches')
     .insert({
+      user_id: userId ?? null,
       map_name: match.mapName,
       server_name: match.serverName ?? null,
       total_rounds: match.totalRounds,

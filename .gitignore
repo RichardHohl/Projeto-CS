@@ -6,3 +6,4 @@ fixtures/*.dem
 fixtures/*.zip
 *.log
 .DS_Store
+uploads/

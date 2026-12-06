@@ -7,6 +7,9 @@
   "scripts": {
     "inspect": "tsx src/cli/inspect.ts",
     "analyze": "tsx src/cli/analyze.ts",
+    "api": "tsx src/server/index.ts",
+    "worker": "tsx src/worker/index.ts",
+    "dev": "concurrently -n api,worker,web -c blue,magenta,green \"npm run api\" \"npm run worker\" \"npm --prefix web run dev\"",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -14,11 +17,16 @@
     "@laihoe/demoparser2": "^0.42.3",
     "@supabase/supabase-js": "^2.109.0",
     "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "multer": "^2.5.0",
     "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
     "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
+    "concurrently": "^9.2.5",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^4.1.12"

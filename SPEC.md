@@ -1,13 +1,14 @@
 # SPEC — CS2 Demo Analyzer
 
-Última atualização: fase 1+2 (CLI + estatísticas básicas).
+Última atualização: fase 3 (web app — login, upload, fila de jobs, RLS).
 
 ## Visão geral
 
-Plataforma web de análise de demos de CS2. O usuário envia uma demo, um worker
-Node extrai só o necessário (estatísticas compactas), o resultado vai para o
-PostgreSQL e o frontend exibe. A demo original **nunca** é armazenada
-definitivamente — o plano grátis do Supabase limita uploads a 50 MB.
+Plataforma web de análise de demos de CS2. O usuário envia uma demo pela web,
+a API grava num arquivo temporário local (nunca no Supabase Storage — plano
+grátis limita a 50 MB), um worker Node parseia e salva só as estatísticas
+compactas no PostgreSQL, e o frontend exibe. A demo original é **apagada**
+pelo worker ao final (sucesso ou falha).
 
 Concorrentes de referência: Skybox, Scope.gg, Leetify.
 
@@ -19,25 +20,26 @@ Concorrentes de referência: Skybox, Scope.gg, Leetify.
 | Parser    | `@laihoe/demoparser2` (npm, Rust)   |
 | Backend   | Node.js                             |
 | Banco     | Supabase PostgreSQL (plano grátis)  |
-| Auth      | Supabase Auth (futuro)              |
-| Frontend  | React + Vite (pasta `web/`, futuro) |
-| Testes    | Vitest                              |
+| Auth      | Supabase Auth (e-mail/senha)       |
+| API       | Node + Express (`src/server`)      |
+| Worker    | Node (`src/worker`)                |
+| Frontend  | React + Vite (`web/`)              |
+| Testes    | Vitest                             |
 
 ## Arquitetura
 
 ```
-.d dem ──> parser (demoparser2) ──> ParsedDemo (dados brutos em memória)
-                                      │
-                                      v
-                              computeMatchStats()  <- funções puras, testáveis
-                                      │
-                                      v
-                            MatchAnalysis (estatísticas)
-                                      │
-                                      v
-                            Supabase (matches, players,
-                            match_players, rounds, kills,
-                            damage_events)
+web (React) ──upload .dem──> API Express ──stream──> uploads/<jobId>.dem
+                                 │                        │
+                                 v                        v
+                            jobs (pending)  <── poll ──  worker Node
+                                 │                        │ parseDemo +
+                                 v                        v computeMatchStats
+                          matches + stats  <── saveMatch ─┘
+                                 │
+                                 v
+                          Supabase Postgres (RLS por usuário)
+                          + apaga uploads/<jobId>.dem
 ```
 
 - `src/parser/demo.ts` — única camada que fala com o demoparser2. Retorna
@@ -45,7 +47,20 @@ Concorrentes de referência: Skybox, Scope.gg, Leetify.
 - `src/stats/compute.ts` — `computeMatchStats(demo)` é uma função pura:
   dados brutos → estatísticas. Facilita testes sem re-parsear a demo.
 - `src/cli/` — `inspect` (fase 1) e `analyze` (fase 2, com `--save`).
-- `src/db/save.ts` — upsert no Supabase via service role key (só servidor).
+- `src/server/` — API Express: `POST /api/upload` recebe o `.dem` via
+  multipart, valida extensão/tamanho/magic bytes, limita jobs simultâneos
+  por usuário e cria a row em `jobs`. Autenticação via JWT do Supabase.
+- `src/worker/` — `processJob()`: marca `processing`, roda
+  `parseDemo` + `computeMatchStats` + `saveMatch`, atualiza o job para
+  `done`/`failed` e **sempre apaga o arquivo temporário**.
+- `src/db/client.ts` — cliente Supabase service-role (só servidor).
+- `web/` — React + Vite: login/cadastro, upload com polling de status,
+  lista de partidas, scoreboard, rounds+kills e página do jogador.
+- RLS (`20261208000000_phase3_users_jobs_rls.sql`): `matches.user_id` liga
+  cada partida ao dono; tabelas filhas (match_players, rounds, kills,
+  damage_events) só são acessíveis via o match pai; `jobs` é por usuário;
+  `players` é catálogo compartilhado (leitura para todos, escrita só
+  service-role).
 
 ### Por que demoparser2
 
@@ -125,19 +140,27 @@ tick (`X`, `Y`, `is_alive`, `team_num`, `mvps`).
     relê o arquivo (~6 scans por demo). Para o MVP aceitável; um worker
     futuro pode combinar chamadas com `parseEvents`.
 
-## Schema do banco (supabase/migrations/20261206000000_init.sql)
+## Schema do banco
 
-- **matches** — 1 linha por demo processada: mapa, servidor, placar, nº rounds.
-- **players** — jogadores conhecidos por `steamid64` (chave). Futuro: ligar
-  a `auth.users` quando login existir.
+`20261206000000_init.sql` + `20261207000000_add_winner_team.sql` +
+`20261208000000_phase3_users_jobs_rls.sql`:
+
+- **matches** — 1 linha por demo processada: `user_id` (dono, auth.users),
+  mapa, servidor, placar por time, nº rounds.
+- **jobs** — fila de processamento: `user_id`, `filename`, `status`
+  (pending/processing/done/failed), `error`, `match_id`.
+- **players** — catálogo compartilhado por `steamid64` (leitura p/ todos).
 - **match_players** — estatísticas por jogador naquela partida (K/D, ADR,
   HS%, opening duels, K/R, clutches, granadas, MVPs, side inicial).
-- **rounds** — 1 linha por round: vencedor (T/CT), tick final, placar parcial.
+- **rounds** — 1 linha por round: vencedor (lado T/CT + time A/B), tick
+  final, placar parcial.
 - **kills** — 1 linha por morte: atacante/vítima (steamid+nome), arma,
-  headshot, teamkill/worldkill, posições XYZ dos dois, flags
-  (noscope, thrusmoke, penetração, revenge, dominated).
+  headshot, teamkill/worldkill, posições XYZ, flags (noscope, thrusmoke,
+  penetração, revenge, dominated).
 - **damage_events** — 1 linha por `player_hurt`: dano, hitgroup, arma.
-  Base para ADR e futuros gráficos de dano.
+
+RLS: cada usuário só lê/escreve as próprias partidas e jobs; tabelas filhas
+herdam o isolamento via `EXISTS` no match pai.
 
 ## Validação contra HLTV ( demos reais )
 
@@ -162,20 +185,17 @@ sempre confirmar que a página do HLTV é da MESMA partida (placar/data).
 
 ## O que falta (próximos passos)
 
-1. **Validação adicional** — rodar analyze na demo m2-nuke e em mais
-   partidas; refinar clutch (1vX real) e adicionar KAST, assists,
-   first kills, rating, nades por tipo.
-2. **Upload web** — endpoint que recebe `.dem`, salva temporariamente,
-   enfileira job. Demo apagada após processamento.
-3. **Worker** — fila (Supabase Edge Functions ou processo Node separado)
-   que roda `parseDemo` + `saveMatch`.
-4. **Login** — Supabase Auth; `players.steamid64` passa a se ligar ao usuário.
-5. **Frontend** — página de partida: scoreboard, rounds, kills, gráficos.
-6. **Replay 2D** — ticks de posição (`parseTicks` com X/Y/Z) + render no mapa
-   (radar-style, igual Scope).
-7. **FACEIT** — integração para baixar demos automaticamente.
-8. **Mais stats** — utility, trades, damage por zona do mapa, first kills,
-   clutch attempts (1vX), nade utility (dano/smoke plant).
+1. **Stats avançadas** — KAST, assists, first kills, rating, nades por
+   tipo, clutch 1vX real, trades, utility.
+2. **Validação adicional** — demo m2-nuke e mais partidas.
+3. **Progresso real do job** — hoje o status é pending/processing/done;
+   dá para expor % via Realtime ou etapa do pipeline.
+4. **Deploy** — hoje tudo roda local (`npm run dev`); worker e uploads/
+   precisam de hospedagem (a demo temporária mora no disco do servidor).
+5. **Replay 2D** — ticks de posição (`parseTicks` com X/Y/Z) + render no
+   mapa (radar-style, igual Scope).
+6. **FACEIT** — integração para baixar demos automaticamente.
+7. **Google OAuth** — login social (Supabase Auth, configuração no painel).
 
 ## Como testar
 
