@@ -7,8 +7,8 @@
   "scripts": {
     "inspect": "tsx src/cli/inspect.ts",
     "analyze": "tsx src/cli/analyze.ts",
-    "api": "tsx src/server/index.ts",
-    "worker": "tsx src/worker/index.ts",
+    "api": "tsx watch src/server/index.ts",
+    "worker": "tsx watch src/worker/index.ts",
     "dev": "concurrently -n api,worker,web -c blue,magenta,green \"npm run api\" \"npm run worker\" \"npm --prefix web run dev\"",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
