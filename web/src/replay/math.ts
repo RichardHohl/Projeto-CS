@@ -90,7 +90,13 @@ export function buildFrame(
       health = prev.health // hp steps are fine un-interpolated
       isAlive = next.isAlive // alive state follows the LATER sample
       teamNum = next.teamNum
-      yaw = next.yaw ?? prev.yaw // no angle interpolation (wrap-around); latest wins
+      // interpolate yaw along the shortest arc (handles ±180 wrap)
+      if (prev.yaw != null && next.yaw != null) {
+        const d = ((next.yaw - prev.yaw + 540) % 360) - 180
+        yaw = prev.yaw + d * f
+      } else {
+        yaw = next.yaw ?? prev.yaw
+      }
       deadFor = isAlive ? -1 : Math.max(0, tick - next.tick)
     }
     // If the player died between prev and next, next.isAlive=false — deadFor
