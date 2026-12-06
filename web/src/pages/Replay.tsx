@@ -22,8 +22,15 @@ type CompactNade = [number, string, string, [number, number, number][], number?]
 
 /** Visual radius of a smoke cloud in world units (~cloud extent on radar). */
 const SMOKE_RADIUS = 200
-/** Fallback smoke duration in ticks (18s @ 64tick) when expireTick absent. */
+const FIRE_RADIUS = 150
+/** Fallback effect durations in ticks when expireTick absent. */
 const SMOKE_TICKS = 18 * 64
+const FIRE_TICKS = 7 * 64
+
+const AREA_FX: Record<string, { radius: number; fill: string; stroke: string; pie: string; ticks: number }> = {
+  smoke: { radius: SMOKE_RADIUS, fill: 'rgba(205,212,225,0.15)', stroke: 'rgba(215,222,235,0.55)', pie: 'rgba(255,217,77,0.28)', ticks: SMOKE_TICKS },
+  fire: { radius: FIRE_RADIUS, fill: 'rgba(255,110,40,0.22)', stroke: 'rgba(255,140,60,0.6)', pie: 'rgba(255,190,80,0.35)', ticks: FIRE_TICKS },
+}
 
 const NADE_COLORS: Record<string, string> = {
   smoke: '#c8c8c8',
@@ -311,32 +318,33 @@ export default function Replay() {
           ctx.stroke()
         }
 
-        // smoke cloud: circle + shrinking pie timer while active
-        if (n[2] === 'smoke') {
+        // area effect (smoke cloud / molotov fire): circle + shrinking pie timer
+        const fx = AREA_FX[n[2]]
+        if (fx) {
           const land = pts[pts.length - 1]
           const landTick = land[0]
-          const expire = n[4] ?? landTick + SMOKE_TICKS
+          const expire = n[4] ?? landTick + fx.ticks
           if (nowTick >= landTick && nowTick <= expire) {
             const { px, py } = worldToMap(mapCfg, land[1], land[2])
             const cx = (px / RADAR_SIZE) * canvas.width
             const cy = (py / RADAR_SIZE) * canvas.height
-            const r = (SMOKE_RADIUS / mapCfg.scale) * (canvas.width / RADAR_SIZE)
+            const r = (fx.radius / mapCfg.scale) * (canvas.width / RADAR_SIZE)
             const remain = Math.max(0, (expire - nowTick) / (expire - landTick))
 
             ctx.beginPath()
             ctx.arc(cx, cy, r, 0, Math.PI * 2)
-            ctx.fillStyle = 'rgba(205,212,225,0.15)'
+            ctx.fillStyle = fx.fill
             ctx.fill()
-            ctx.strokeStyle = 'rgba(215,222,235,0.55)'
+            ctx.strokeStyle = fx.stroke
             ctx.lineWidth = 1.5
             ctx.stroke()
 
-            // pie sector = fraction of smoke time remaining
+            // pie sector = fraction of effect time remaining
             ctx.beginPath()
             ctx.moveTo(cx, cy)
             ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + remain * Math.PI * 2)
             ctx.closePath()
-            ctx.fillStyle = 'rgba(255,217,77,0.28)'
+            ctx.fillStyle = fx.pie
             ctx.fill()
 
             ctx.fillStyle = 'rgba(255,255,255,0.9)'

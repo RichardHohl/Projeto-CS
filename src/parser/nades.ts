@@ -59,8 +59,14 @@ const MAX_TICK_GAP = 32
 const MAX_JUMP = 800
 /** Positions closer than this (units) count as "landed/stationary". */
 const STILL_EPS = 2
-/** CS2 smoke cloud duration: ~18s from bloom (landing + short fuse). */
+/** CS2 effect durations from landing/bloom, in ticks @64tick/s. */
 const SMOKE_TICKS = Math.round(18 * 64)
+const MOLOTOV_TICKS = Math.round(7 * 64)
+const INCENDIARY_TICKS = Math.round(5.5 * 64)
+
+function fireTicks(grenadeType: string): number {
+  return /incendiary/i.test(grenadeType) ? INCENDIARY_TICKS : MOLOTOV_TICKS
+}
 
 /**
  * Split one entity's rows into flight segments: a new segment starts
@@ -183,7 +189,11 @@ export function sampleNadePaths(
         steamid: String(flight[0].steamid ?? ''),
         kind,
         points,
-        ...(kind === 'smoke' ? { expireTick: landTick + SMOKE_TICKS } : {}),
+        ...(kind === 'smoke'
+          ? { expireTick: landTick + SMOKE_TICKS }
+          : kind === 'fire'
+            ? { expireTick: landTick + fireTicks(String(flight[0].grenade_type ?? '')) }
+            : {}),
       }
       const arr = result.get(rn) ?? []
       arr.push(nade)
