@@ -524,14 +524,18 @@ export default function Replay() {
               {fmt(elapsedSec)} / {fmt(totalSec)}
             </span>
             <div className="round-picker">
-              {rounds.map((r) => (
-                <button
-                  key={r.round_number}
-                  className={`${r.round_number === roundNum ? 'active' : ''} won-${r.winner ?? 'none'}`}
-                  onClick={() => setRoundNum(r.round_number)}
-                >
-                  {r.round_number}
-                </button>
+              {[rounds.slice(0, 12), rounds.slice(12)].map((row, i) => (
+                <div className="round-row" key={i}>
+                  {row.map((r) => (
+                    <button
+                      key={r.round_number}
+                      className={`${r.round_number === roundNum ? 'active' : ''} won-${r.winner ?? 'none'}`}
+                      onClick={() => setRoundNum(r.round_number)}
+                    >
+                      {r.round_number}
+                    </button>
+                  ))}
+                </div>
               ))}
             </div>
           </div>
