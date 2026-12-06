@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import express, { type Request, type Response, type NextFunction } from 'express'
 import multer from 'multer'
 import { createClient } from '@supabase/supabase-js'
+import ws from 'ws'
 import { getServiceClient } from '../db/client.js'
 import {
   DEFAULT_MAX_UPLOAD_MB,
@@ -31,7 +32,8 @@ if (!supabaseUrl || !supabaseAnonKey) {
 // writes go through the service client below (server-side, RLS-bypassed).
 const authClient = createClient(supabaseUrl, supabaseAnonKey, {
   auth: { persistSession: false, autoRefreshToken: false },
-})
+  realtime: { transport: ws },
+} as any)
 
 mkdirSync(UPLOAD_DIR, { recursive: true })
 
