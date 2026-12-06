@@ -86,7 +86,7 @@ interface MatchPlayer {
 }
 
 const TICK_RATE = 64
-const SPEEDS = [0.5, 1, 2, 4]
+const SPEED = 1
 const FADE_TICKS = TICK_RATE * 4
 
 export default function Replay() {
@@ -102,7 +102,6 @@ export default function Replay() {
   const [loading, setLoading] = useState(true)
 
   const [playing, setPlaying] = useState(false)
-  const [speed, setSpeed] = useState(1)
   const [tick, setTick] = useState(0)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -236,7 +235,7 @@ export default function Replay() {
     const step = (ts: number) => {
       const dt = (ts - lastTsRef.current) / 1000
       lastTsRef.current = ts
-      tickRef.current = Math.min(tickRange.end, tickRef.current + dt * speed * TICK_RATE)
+      tickRef.current = Math.min(tickRange.end, tickRef.current + dt * SPEED * TICK_RATE)
       setTick(tickRef.current)
       if (tickRef.current >= tickRange.end) {
         setPlaying(false)
@@ -246,7 +245,7 @@ export default function Replay() {
     }
     rafRef.current = requestAnimationFrame(step)
     return () => cancelAnimationFrame(rafRef.current)
-  }, [playing, speed, tickRange])
+  }, [playing, tickRange])
 
   // pick the dominant radar level for the round (multi-level maps like Nuke)
   const radarImg = useMemo(() => {
@@ -457,13 +456,6 @@ export default function Replay() {
             ))}
           </select>
         </label>
-        <div className="speeds">
-          {SPEEDS.map((s) => (
-            <button key={s} className={speed === s ? 'active' : ''} onClick={() => setSpeed(s)}>
-              {s}x
-            </button>
-          ))}
-        </div>
         <span className="muted small">
           {!detail ? 'Carregando posições...' : detail.positions?.length ? `${detail.positions.length} amostras` : 'Sem dados de posição (partida antiga — faça novo upload)'}
         </span>

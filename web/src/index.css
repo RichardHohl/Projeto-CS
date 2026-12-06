@@ -117,8 +117,6 @@ table.table th.sortable:hover { color: var(--text); }
   background: var(--bg); color: var(--text); border: 1px solid var(--border);
   border-radius: 8px; padding: 0.4rem 0.6rem;
 }
-.replay-controls .speeds { display: flex; gap: 0.35rem; }
-.replay-controls button.active { background: var(--accent); }
 .timeline { margin-top: 0.75rem; position: relative; }
 .timeline input[type='range'] {
   -webkit-appearance: none; appearance: none;
