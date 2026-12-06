@@ -48,6 +48,14 @@ export const MAPS: Record<string, MapConfig> = {
     posY: 2164,
     scale: 5.0,
   },
+  de_mirage: {
+    id: 'de_mirage',
+    displayName: 'Mirage',
+    image: '/maps/de_mirage.png',
+    posX: -3230,
+    posY: 1713,
+    scale: 5.0,
+  },
   de_nuke: {
     id: 'de_nuke',
     displayName: 'Nuke',
