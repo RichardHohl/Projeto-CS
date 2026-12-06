@@ -219,6 +219,22 @@ export default function Replay() {
     [detail],
   )
 
+  // victim's team (2=T red, 3=CT blue) at the kill tick, from position samples
+  const teamAtTick = (steamid: string | null, t: number): number => {
+    if (!steamid) return 0
+    const rows = byPlayer.get(steamid)
+    if (!rows?.length) return 0
+    let lo = 0, hi = rows.length - 1
+    while (lo < hi) {
+      const m = (lo + hi) >> 1
+      if (rows[m][0] < t) lo = m + 1
+      else hi = m
+    }
+    const cands = [rows[lo], rows[lo - 1]].filter(Boolean) as CompactSample[]
+    cands.sort((a, b) => Math.abs(a[0] - t) - Math.abs(b[0] - t))
+    return cands[0]?.[7] ?? 0
+  }
+
   const tickRange = useMemo(() => {
     if (!detail?.positions?.length) return { start: 0, end: 0 }
     let min = Infinity, max = -Infinity
@@ -470,7 +486,9 @@ export default function Replay() {
               {roundKills.map((k) => {
                 const p = tickRange.end > tickRange.start ? ((k.tick ?? tickRange.start) - tickRange.start) / (tickRange.end - tickRange.start) : 0
                 const secs = tickRange.end > tickRange.start ? ((k.tick ?? tickRange.start) - tickRange.start) / TICK_RATE : 0
-                return <span key={k.id} className="marker kill" style={{ left: `${p * 100}%` }} title={`kill @ ${fmt(secs)}`} />
+                const team = teamAtTick(k.victim_steamid, k.tick ?? tickRange.start)
+                const color = team === 2 ? '#ff5252' : team === 3 ? '#4f8cff' : '#ff6b6b'
+                return <span key={k.id} className="marker kill" style={{ left: `${p * 100}%`, background: color }} title={`${k.victim_name ?? '?'} · ${fmt(secs)}`} />
               })}
               {(detail?.bomb_defused_tick ?? detail?.bomb_exploded_tick) != null && detail && (
                 <span className="marker bomb-end" style={{ left: `${(((detail.bomb_defused_tick ?? detail.bomb_exploded_tick ?? 0) - tickRange.start) / (tickRange.end - tickRange.start || 1)) * 100}%` }} title="Defuse/Explode" />
