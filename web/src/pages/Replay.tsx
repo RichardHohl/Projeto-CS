@@ -90,6 +90,7 @@ interface MatchPlayer {
 const TICK_RATE = 64
 const SPEED = 1
 const FADE_TICKS = TICK_RATE * 4
+const AIM_LEN = 300 // world units the aim line extends
 
 export default function Replay() {
   const { id } = useParams<{ id: string }>()
@@ -389,6 +390,21 @@ export default function Replay() {
         ctx.globalAlpha = alpha
 
         if (p.isAlive) {
+          // aim line: short ray along view yaw (Source: fwd = (cos yaw, sin yaw))
+          if (p.yaw != null) {
+            const rad = (p.yaw * Math.PI) / 180
+            const ax = p.x + Math.cos(rad) * AIM_LEN
+            const ay = p.y + Math.sin(rad) * AIM_LEN
+            const { px: axpx, py: aypy } = worldToMap(mapCfg, ax, ay)
+            ctx.beginPath()
+            ctx.moveTo(sx, sy)
+            ctx.lineTo((axpx / RADAR_SIZE) * canvas.width, (aypy / RADAR_SIZE) * canvas.height)
+            ctx.strokeStyle = p.teamNum === 2 ? '#e8c33c' : '#4f8cff'
+            ctx.globalAlpha = 0.65
+            ctx.lineWidth = 2
+            ctx.stroke()
+            ctx.globalAlpha = alpha
+          }
           ctx.beginPath()
           ctx.arc(sx, sy, 7, 0, Math.PI * 2)
           ctx.fillStyle = p.teamNum === 2 ? '#e8c33c' : '#4f8cff'

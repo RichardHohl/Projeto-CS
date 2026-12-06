@@ -11,13 +11,16 @@ export interface PositionSample {
   health: number
   isAlive: boolean
   teamNum: number // 2 = T, 3 = CT (current side)
+  yaw?: number // view direction in degrees (optional — old replays lack it)
 }
 
-/** Compact DB format: [tick, steamid, x, y, z, health, alive(0/1), teamNum] */
-export type CompactSample = [number, string, number, number, number, number, number, number]
+/** Compact DB format: [tick, steamid, x, y, z, health, alive(0/1), teamNum, yaw?] */
+export type CompactSample = [number, string, number, number, number, number, number, number, number?]
 
 export function compactSample(s: PositionSample): CompactSample {
-  return [s.tick, s.steamid, s.x, s.y, s.z, s.health, s.isAlive ? 1 : 0, s.teamNum]
+  const base: CompactSample = [s.tick, s.steamid, s.x, s.y, s.z, s.health, s.isAlive ? 1 : 0, s.teamNum]
+  if (s.yaw != null) base.push(Math.round(s.yaw))
+  return base
 }
 
 export function decompressSample(c: CompactSample): PositionSample {
@@ -30,10 +33,11 @@ export function decompressSample(c: CompactSample): PositionSample {
     health: c[5],
     isAlive: c[6] === 1,
     teamNum: c[7],
+    yaw: c[8],
   }
 }
 
-const PROPS = ['X', 'Y', 'Z', 'health', 'is_alive', 'team_num']
+const PROPS = ['X', 'Y', 'Z', 'health', 'is_alive', 'team_num', 'CCSPlayerPawn.m_angEyeAngles']
 
 /**
  * Sample every player's position ~`rate` times per second during each
@@ -99,6 +103,9 @@ export function samplePositions(
       health: Number(row.health ?? 0),
       isAlive: row.is_alive === true || row.is_alive === 1,
       teamNum: Number(row.team_num ?? 0),
+      yaw: Array.isArray(row['CCSPlayerPawn.m_angEyeAngles'])
+        ? Number(row['CCSPlayerPawn.m_angEyeAngles'][1])
+        : undefined,
     }
     const arr = result.get(rn) ?? []
     arr.push(sample)
