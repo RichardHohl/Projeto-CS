@@ -75,6 +75,12 @@ export default function Upload() {
     void refresh()
   }
 
+  async function clearFinished() {
+    if (!confirm('Remover todos os jobs concluídos e com falha? As partidas já analisadas não são afetadas.')) return
+    await supabase.from('jobs').delete().in('status', ['done', 'failed'])
+    void refresh()
+  }
+
   async function logout() {
     await supabase.auth.signOut()
   }
@@ -104,7 +110,14 @@ export default function Upload() {
         </button>
       </form>
 
-      <h2>Jobs recentes</h2>
+      <div className="jobs-head">
+        <h2>Jobs recentes</h2>
+        {jobs.some((j) => j.status === 'done' || j.status === 'failed') && (
+          <button className="link" onClick={clearFinished}>
+            Limpar concluídos/falhos
+          </button>
+        )}
+      </div>
       {jobs.length === 0 && <p className="muted">Nenhum envio ainda.</p>}
       <ul className="job-list">
         {jobs.map((j) => (

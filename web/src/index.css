@@ -142,3 +142,6 @@ table.table th.sortable:hover { color: var(--text); }
 }
 .btn-danger:hover { background: #3a1d1d; }
 .btn-danger:disabled { opacity: 0.5; cursor: default; }
+
+.jobs-head { display: flex; align-items: center; justify-content: space-between; }
+.jobs-head h2 { margin-bottom: 0.5rem; }
