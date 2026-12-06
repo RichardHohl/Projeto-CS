@@ -1,0 +1,24 @@
+{
+  "name": "cs2-demo-analyzer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CS2 demo analysis platform MVP (Skybox/Scope.gg competitor)",
+  "scripts": {
+    "inspect": "tsx src/cli/inspect.ts",
+    "analyze": "tsx src/cli/analyze.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@laihoe/demoparser2": "^0.42.3",
+    "@supabase/supabase-js": "^2.109.0",
+    "dotenv": "^18.0.10"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  }
+}

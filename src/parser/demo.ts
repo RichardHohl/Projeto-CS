@@ -1,0 +1,224 @@
+import { existsSync } from 'node:fs'
+import { parseHeader, parsePlayerInfo, parseEvent, parseGrenades, parseTicks } from '@laihoe/demoparser2'
+
+// demoparser2 returns plain JSON objects/arrays. We keep rows loosely typed
+// because the exact columns depend on the demo/game update; normalization
+// happens in src/stats.
+export type Row = Record<string, any>
+
+export interface PlayerInfo {
+  steamid: string
+  name: string
+  teamNumber: number // 2 = T, 3 = CT
+}
+
+export interface ParsedDemo {
+  path: string
+  header: Record<string, string>
+  players: PlayerInfo[]
+  deaths: Row[]
+  hurts: Row[]
+  roundStarts: Row[]
+  roundEnds: Row[]
+  grenadeThrows: { steamid: string; name: string; grenadeType: string; tick: number }[]
+  aliveAtRoundEnd: Map<number, Row[]> // roundNumber -> tick rows (steamid, team_num, is_alive)
+}
+
+const PLAYER_EXTRAS = ['X', 'Y', 'Z', 'health', 'is_alive', 'team_num']
+const OTHER_EXTRAS = ['total_rounds_played', 'is_warmup_period']
+
+function num(v: any): number | undefined {
+  if (v === null || v === undefined || v === '') return undefined
+  const n = Number(v)
+  return Number.isFinite(n) ? n : undefined
+}
+
+function bool(v: any): boolean {
+  return v === true || v === 1 || v === 'true'
+}
+
+function normalizePlayers(rows: any): PlayerInfo[] {
+  const list = Array.isArray(rows) ? rows : []
+  return list.map((r) => ({
+    steamid: String(r.steamid ?? r.player_steamid ?? ''),
+    name: String(r.name ?? r.player_name ?? ''),
+    teamNumber: num(r.team_number ?? r.team_num) ?? 0,
+  }))
+}
+
+function normalizeDeaths(rows: any): Row[] {
+  const list = Array.isArray(rows) ? rows : []
+  return list.map((r) => ({
+    ...r,
+    tick: num(r.tick) ?? 0,
+    weapon: r.weapon ?? r.user_weapon ?? undefined,
+    headshot: bool(r.headshot),
+    roundNumber: num(r.total_rounds_played),
+    isWarmup: bool(r.is_warmup_period),
+    attackerSteamid: r.attacker_steamid != null ? String(r.attacker_steamid) : undefined,
+    victimSteamid: r.user_steamid != null ? String(r.user_steamid) : undefined,
+    attackerName: r.attacker_name ?? r.attacker ?? undefined,
+    victimName: r.user_name ?? r.user ?? undefined,
+    attackerTeamNum: num(r.attacker_team_num ?? r.attacker_team_number),
+    victimTeamNum: num(r.user_team_num ?? r.user_team_number ?? r.team_num),
+    victimX: num(r.user_X ?? r.X),
+    victimY: num(r.user_Y ?? r.Y),
+    victimZ: num(r.user_Z ?? r.Z),
+    attackerX: num(r.attacker_X),
+    attackerY: num(r.attacker_Y),
+    attackerZ: num(r.attacker_Z),
+    damage: num(r.damage ?? r.user_damage),
+    penetration: bool(r.penetrated ?? r.penetration),
+    noscope: bool(r.noscope),
+    thrusmoke: bool(r.thrusmoke),
+    revenge: bool(r.revenge),
+    dominated: bool(r.dominated),
+    entry: bool(r.entry),
+  }))
+}
+
+function normalizeHurts(rows: any): Row[] {
+  const list = Array.isArray(rows) ? rows : []
+  return list.map((r) => ({
+    ...r,
+    tick: num(r.tick) ?? 0,
+    attackerSteamid: r.attacker_steamid != null ? String(r.attacker_steamid) : undefined,
+    victimSteamid: r.user_steamid != null ? String(r.user_steamid) : undefined,
+    damage: num(r.dmg_health ?? r.damage ?? r.user_damage) ?? 0,
+    damageArmor: num(r.dmg_armor) ?? 0,
+    hitgroup: r.hitgroup ?? undefined,
+    weapon: r.weapon ?? undefined,
+    roundNumber: num(r.total_rounds_played),
+    isWarmup: bool(r.is_warmup_period),
+  }))
+}
+
+function normalizeRoundEvents(rows: any): Row[] {
+  const list = Array.isArray(rows) ? rows : []
+  return list.map((r) => ({
+    ...r,
+    tick: num(r.tick) ?? 0,
+    roundNumber: num(r.total_rounds_played),
+    isWarmup: bool(r.is_warmup_period),
+  }))
+}
+
+/**
+ * Deduplicate grenade trajectory rows: demoparser returns one row per tick,
+ * we keep only the first tick per grenade entity.
+ */
+function summarizeGrenades(rows: any): ParsedDemo['grenadeThrows'] {
+  const list = Array.isArray(rows) ? rows : []
+  const seen = new Map<string, ParsedDemo['grenadeThrows'][number]>()
+  for (const r of list) {
+    const key = String(r.entity_id ?? `${r.steamid}:${r.tick}:${r.grenade_type}`)
+    if (seen.has(key)) continue
+    seen.set(key, {
+      steamid: String(r.steamid ?? ''),
+      name: String(r.name ?? ''),
+      grenadeType: String(r.grenade_type ?? 'unknown'),
+      tick: num(r.tick) ?? 0,
+    })
+  }
+  return [...seen.values()]
+}
+
+export function demoExists(path: string): boolean {
+  return existsSync(path)
+}
+
+/**
+ * Parse a .dem file once and return everything the stats engine needs.
+ * Note: each parseEvent/parseGrenades/parseTicks call re-reads the file;
+ * this is acceptable for the MVP (single demo, CLI/worker).
+ */
+export function parseDemo(path: string): ParsedDemo {
+  const header = (parseHeader(path) ?? {}) as Record<string, string>
+  const players = normalizePlayers(parsePlayerInfo(path))
+
+  const deaths = normalizeDeaths(
+    parseEvent(path, 'player_death', PLAYER_EXTRAS, OTHER_EXTRAS),
+  )
+  const hurts = normalizeHurts(
+    parseEvent(path, 'player_hurt', PLAYER_EXTRAS, OTHER_EXTRAS),
+  )
+  const roundStarts = normalizeRoundEvents(
+    parseEvent(path, 'round_start', [], OTHER_EXTRAS),
+  )
+  const roundEnds = normalizeRoundEvents(
+    parseEvent(path, 'round_end', [], OTHER_EXTRAS),
+  )
+  const grenadeRows = parseGrenades(path)
+  const grenadeThrows = summarizeGrenades(grenadeRows)
+
+  // Alive states at each round end, used for score inference + clutch stats.
+  const aliveAtRoundEnd = sampleAliveAtRoundEnds(path, roundStarts, roundEnds, deaths)
+
+  return { path, header, players, deaths, hurts, roundStarts, roundEnds, grenadeThrows, aliveAtRoundEnd }
+}
+
+/**
+ * For every round, sample player alive/team state at the tick where the
+ * round ends (round_end event tick, else last death tick, else next
+ * round_start tick - 1).
+ */
+function sampleAliveAtRoundEnds(
+  path: string,
+  roundStarts: Row[],
+  roundEnds: Row[],
+  deaths: Row[],
+): Map<number, Row[]> {
+  const result = new Map<number, Row[]>()
+  const playRounds = roundStarts.filter((r) => !r.isWarmup && (r.roundNumber ?? 0) > 0)
+  if (playRounds.length === 0) return result
+
+  const endByRound = new Map<number, number>()
+  for (const e of roundEnds) {
+    if (e.roundNumber != null) endByRound.set(e.roundNumber, e.tick)
+  }
+  const lastDeathByRound = new Map<number, number>()
+  for (const d of deaths) {
+    if (d.roundNumber == null) continue
+    lastDeathByRound.set(d.roundNumber, Math.max(lastDeathByRound.get(d.roundNumber) ?? 0, d.tick))
+  }
+
+  const ticksToSample: { round: number; tick: number }[] = []
+  for (let i = 0; i < playRounds.length; i++) {
+    const r = playRounds[i]
+    const round = r.roundNumber ?? i + 1
+    const endTick =
+      endByRound.get(round) ??
+      lastDeathByRound.get(round) ??
+      (playRounds[i + 1]?.tick ?? r.tick + 15 * 64) - 1
+    ticksToSample.push({ round, tick: Math.max(endTick, r.tick) })
+  }
+
+  const uniqueTicks = [...new Set(ticksToSample.map((t) => t.tick))]
+  if (uniqueTicks.length === 0) return result
+
+  let tickRows: Row[] = []
+  try {
+    tickRows = parseTicks(path, ['is_alive', 'team_num', 'mvps'], uniqueTicks) as Row[]
+  } catch {
+    return result
+  }
+
+  const byTick = new Map<number, Row[]>()
+  for (const row of tickRows) {
+    const t = num(row.tick) ?? 0
+    const arr = byTick.get(t) ?? []
+    arr.push({
+      steamid: String(row.steamid ?? ''),
+      teamNum: num(row.team_num),
+      isAlive: row.is_alive === true || row.is_alive === 1,
+      mvps: num(row.mvps),
+    })
+    byTick.set(t, arr)
+  }
+
+  for (const { round, tick } of ticksToSample) {
+    const rows = byTick.get(tick)
+    if (rows) result.set(round, rows)
+  }
+  return result
+}
