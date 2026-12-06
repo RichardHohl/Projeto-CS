@@ -6,6 +6,7 @@ import Upload from './pages/Upload'
 import Matches from './pages/Matches'
 import MatchDetail from './pages/MatchDetail'
 import PlayerMatch from './pages/PlayerMatch'
+import Replay from './pages/Replay'
 
 function RequireAuth({ children }: { children: ReactElement }) {
   const { session, loading } = useAuth()
@@ -39,6 +40,14 @@ export default function App() {
         element={
           <RequireAuth>
             <MatchDetail />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/matches/:id/replay"
+        element={
+          <RequireAuth>
+            <Replay />
           </RequireAuth>
         }
       />

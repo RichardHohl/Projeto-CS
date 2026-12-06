@@ -1,3 +1,4 @@
+import { compactSample } from '../parser/positions.js'
 import type { ParsedDemo, Row } from '../parser/demo.js'
 import type {
   DamageRecord,
@@ -62,6 +63,17 @@ export function computeMatchStats(demo: ParsedDemo): MatchAnalysis {
   // Infer winner from who is still alive at round end. round_end events
   // don't reliably expose a winner field across game updates, so the alive
   // sample is the primary source; explicit event fields win when present.
+  // Bomb events per round for replay markers.
+  const bombByRound = new Map<number, { planted?: number; defused?: number; exploded?: number }>()
+  for (const b of demo.bombEvents ?? []) {
+    if (b.roundNumber == null) continue
+    const e = bombByRound.get(b.roundNumber) ?? {}
+    if (b.type === 'planted') e.planted = b.tick
+    else if (b.type === 'defused') e.defused = b.tick
+    else if (b.type === 'exploded') e.exploded = b.tick
+    bombByRound.set(b.roundNumber, e)
+  }
+
   const endEventByRound = new Map<number, Row>()
   for (const e of demo.roundEnds) {
     if (e.roundNumber != null) endEventByRound.set(e.roundNumber, e)
@@ -116,6 +128,8 @@ export function computeMatchStats(demo: ParsedDemo): MatchAnalysis {
     if (winnerTeam === 'A') scoreT++
     else if (winnerTeam === 'B') scoreCT++
 
+    const bomb = bombByRound.get(rn)
+    const positions = demo.positions?.get(rn)
     rounds.push({
       roundNumber: rn,
       winner,
@@ -123,6 +137,10 @@ export function computeMatchStats(demo: ParsedDemo): MatchAnalysis {
       endTick: endTickByRound.get(rn) ?? demo.aliveAtRoundEnd.get(rn)?.[0]?.tick ?? 0,
       tScoreAfter: scoreT,
       ctScoreAfter: scoreCT,
+      bombPlantedTick: bomb?.planted,
+      bombDefusedTick: bomb?.defused,
+      bombExplodedTick: bomb?.exploded,
+      positions: positions?.map(compactSample),
     })
   }
 

@@ -1,3 +1,5 @@
+import type { CompactSample } from '../parser/positions.js'
+
 export type TeamSide = 'T' | 'CT'
 
 export interface KillRecord {
@@ -60,6 +62,10 @@ export interface RoundSummary {
   endTick: number
   tScoreAfter: number // score of team A (started T) after this round
   ctScoreAfter: number // score of team B (started CT)
+  bombPlantedTick?: number // tick of bomb_planted in this round
+  bombDefusedTick?: number // tick of bomb_defused in this round
+  bombExplodedTick?: number
+  positions?: CompactSample[] // ~4 samples/sec per player (replay 2D)
 }
 
 export interface DamageRecord {

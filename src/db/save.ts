@@ -79,6 +79,10 @@ export async function saveMatch(
       end_tick: r.endTick,
       t_score_after: r.tScoreAfter,
       ct_score_after: r.ctScoreAfter,
+      bomb_planted_tick: r.bombPlantedTick ?? null,
+      bomb_defused_tick: r.bombDefusedTick ?? null,
+      bomb_exploded_tick: r.bombExplodedTick ?? null,
+      positions: r.positions ?? null,
     })),
   )
   if (roundsErr) throw new Error(`insert rounds: ${roundsErr.message}`)

@@ -1,0 +1,314 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import { getMap, worldToMap } from '../maps'
+import { buildFrame, groupByPlayer, type CompactSample } from '../replay/math'
+
+interface Match {
+  id: string
+  map_name: string
+  score_t: number
+  score_ct: number
+  total_rounds: number
+}
+interface RoundRow {
+  round_number: number
+  winner: 'T' | 'CT' | null
+  bomb_planted_tick: number | null
+  bomb_defused_tick: number | null
+  bomb_exploded_tick: number | null
+  end_tick: number | null
+}
+interface RoundDetail extends RoundRow {
+  positions: CompactSample[] | null
+}
+interface Kill {
+  id: number
+  round_number: number | null
+  tick: number | null
+  attacker_name: string | null
+  attacker_steamid: string | null
+  victim_name: string | null
+  victim_steamid: string | null
+  weapon: string | null
+  headshot: boolean
+  is_teamkill: boolean
+}
+interface MatchPlayer {
+  steamid64: string
+  side: 'T' | 'CT' | null
+  players: { name: string }[] | { name: string } | null
+}
+
+const TICK_RATE = 64
+const SPEEDS = [0.5, 1, 2, 4]
+const FADE_TICKS = TICK_RATE * 4
+
+export default function Replay() {
+  const { id } = useParams<{ id: string }>()
+  const [match, setMatch] = useState<Match | null>(null)
+  const [rounds, setRounds] = useState<RoundRow[]>([])
+  const [players, setPlayers] = useState<MatchPlayer[]>([])
+  const [roundNum, setRoundNum] = useState(1)
+  const [detail, setDetail] = useState<RoundDetail | null>(null)
+  const [kills, setKills] = useState<Kill[]>([])
+  const [loading, setLoading] = useState(true)
+
+  const [playing, setPlaying] = useState(false)
+  const [speed, setSpeed] = useState(1)
+  const [tick, setTick] = useState(0)
+
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const rafRef = useRef<number>(0)
+  const lastTsRef = useRef<number>(0)
+  const tickRef = useRef(0)
+
+  const mapCfg = match ? getMap(match.map_name) : null
+  const nameOf = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const p of players) {
+      const rel = Array.isArray(p.players) ? p.players[0] : p.players
+      m.set(p.steamid64, rel?.name ?? p.steamid64.slice(-6))
+    }
+    return m
+  }, [players])
+
+  // initial load: match + rounds (no positions) + players + all kills
+  useEffect(() => {
+    if (!id) return
+    Promise.all([
+      supabase.from('matches').select('id, map_name, score_t, score_ct, total_rounds').eq('id', id).single(),
+      supabase.from('rounds').select('round_number, winner, bomb_planted_tick, bomb_defused_tick, bomb_exploded_tick, end_tick').eq('match_id', id).order('round_number'),
+      supabase.from('match_players').select('steamid64, side, players(name)').eq('match_id', id),
+      supabase.from('kills').select('id, round_number, tick, attacker_name, attacker_steamid, victim_name, victim_steamid, weapon, headshot, is_teamkill').eq('match_id', id),
+    ]).then(([m, r, p, k]) => {
+      setMatch(m.data as Match | null)
+      setRounds((r.data ?? []) as RoundRow[])
+      setPlayers((p.data ?? []) as MatchPlayer[])
+      setKills((k.data ?? []) as Kill[])
+      setLoading(false)
+    })
+  }, [id])
+
+  // load positions + ticks for the selected round
+  useEffect(() => {
+    if (!id || rounds.length === 0) return
+    const r = rounds.find((x) => x.round_number === roundNum)
+    if (!r) return
+    setDetail(null)
+    supabase
+      .from('rounds')
+      .select('round_number, winner, bomb_planted_tick, bomb_defused_tick, bomb_exploded_tick, end_tick, positions')
+      .eq('match_id', id)
+      .eq('round_number', roundNum)
+      .single()
+      .then(({ data }) => {
+        const d = data as RoundDetail | null
+        setDetail(d)
+        // start tick = first sample tick (or end_tick - 60s fallback)
+        const first = d?.positions?.[0]?.[0]
+        const startTick = first ?? Math.max(0, (d?.end_tick ?? 0) - TICK_RATE * 60)
+        tickRef.current = startTick
+        setTick(startTick)
+        setPlaying(false)
+      })
+  }, [id, roundNum, rounds])
+
+  const roundKills = useMemo(
+    () => kills.filter((k) => k.round_number === roundNum).sort((a, b) => (a.tick ?? 0) - (b.tick ?? 0)),
+    [kills, roundNum],
+  )
+
+  const byPlayer = useMemo(
+    () => (detail?.positions ? groupByPlayer(detail.positions) : new Map()),
+    [detail],
+  )
+
+  const tickRange = useMemo(() => {
+    if (!detail?.positions?.length) return { start: 0, end: 0 }
+    let min = Infinity, max = -Infinity
+    for (const c of detail.positions) {
+      if (c[0] < min) min = c[0]
+      if (c[0] > max) max = c[0]
+    }
+    return { start: min, end: max }
+  }, [detail])
+
+  // playback loop — advances tickRef by real elapsed time * speed * 64
+  useEffect(() => {
+    if (!playing || tickRange.end <= tickRange.start) return
+    lastTsRef.current = performance.now()
+    const step = (ts: number) => {
+      const dt = (ts - lastTsRef.current) / 1000
+      lastTsRef.current = ts
+      tickRef.current = Math.min(tickRange.end, tickRef.current + dt * speed * TICK_RATE)
+      setTick(tickRef.current)
+      if (tickRef.current >= tickRange.end) {
+        setPlaying(false)
+        return
+      }
+      rafRef.current = requestAnimationFrame(step)
+    }
+    rafRef.current = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(rafRef.current)
+  }, [playing, speed, tickRange])
+
+  // draw frame
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas || !mapCfg || !detail) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+
+    const img = new Image()
+    img.src = mapCfg.image
+    const draw = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      if (img.complete && img.naturalWidth > 0) {
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+      } else {
+        ctx.fillStyle = '#14171d'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+      }
+
+      const frame = buildFrame(byPlayer, tickRef.current, FADE_TICKS)
+      for (const p of frame) {
+        const { px, py } = worldToMap(mapCfg, p.x, p.y)
+        const sx = (px / mapCfg.imageWidth) * canvas.width
+        const sy = (py / mapCfg.imageHeight) * canvas.height
+        if (sx < -20 || sy < -20 || sx > canvas.width + 20 || sy > canvas.height + 20) continue
+
+        const alpha = p.isAlive ? 1 : Math.max(0, 1 - p.deadFor / FADE_TICKS)
+        if (alpha <= 0) continue
+        ctx.globalAlpha = alpha
+
+        if (p.isAlive) {
+          ctx.beginPath()
+          ctx.arc(sx, sy, 7, 0, Math.PI * 2)
+          ctx.fillStyle = p.teamNum === 2 ? '#e8c33c' : '#4f8cff'
+          ctx.fill()
+          ctx.strokeStyle = '#0b0d10'
+          ctx.lineWidth = 1.5
+          ctx.stroke()
+          ctx.fillStyle = '#fff'
+          ctx.font = '10px system-ui'
+          ctx.textAlign = 'center'
+          ctx.fillText(nameOf.get(p.steamid) ?? '?', sx, sy - 10)
+        } else {
+          // dead: X marker
+          ctx.strokeStyle = '#ff6b6b'
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.moveTo(sx - 5, sy - 5); ctx.lineTo(sx + 5, sy + 5)
+          ctx.moveTo(sx + 5, sy - 5); ctx.lineTo(sx - 5, sy + 5)
+          ctx.stroke()
+        }
+        ctx.globalAlpha = 1
+      }
+    }
+    img.onload = draw
+    draw()
+  }, [tick, detail, byPlayer, mapCfg, nameOf])
+
+  const seek = (t: number) => {
+    tickRef.current = t
+    setTick(t)
+  }
+
+  if (loading) return <div className="center muted">Carregando replay...</div>
+  if (!match) return <div className="center muted">Partida não encontrada.</div>
+  if (!mapCfg) {
+    return (
+      <div className="page">
+        <p className="muted">
+          Replay ainda não disponível para <strong>{match.map_name}</strong> — radar do mapa
+          não configurado.
+        </p>
+        <Link to={`/matches/${id}`}>Voltar à partida</Link>
+      </div>
+    )
+  }
+
+  const progress = tickRange.end > tickRange.start ? (tick - tickRange.start) / (tickRange.end - tickRange.start) : 0
+
+  return (
+    <div className="page replay">
+      <header className="topbar">
+        <Link to={`/matches/${id}`}>
+          <strong>← {match.map_name} — Replay</strong>
+        </Link>
+        <nav>
+          <Link to="/matches">Partidas</Link>
+        </nav>
+      </header>
+
+      <div className="replay-controls card">
+        <label>
+          Round
+          <select value={roundNum} onChange={(e) => setRoundNum(Number(e.target.value))}>
+            {rounds.map((r) => (
+              <option key={r.round_number} value={r.round_number}>
+                {r.round_number}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button onClick={() => setPlaying((p) => !p)} disabled={!detail}>
+          {playing ? 'Pausar' : 'Play'}
+        </button>
+        <div className="speeds">
+          {SPEEDS.map((s) => (
+            <button key={s} className={speed === s ? 'active' : ''} onClick={() => setSpeed(s)}>
+              {s}x
+            </button>
+          ))}
+        </div>
+        <span className="muted small">
+          {!detail ? 'Carregando posições...' : detail.positions?.length ? `${detail.positions.length} amostras` : 'Sem dados de posição (partida antiga — faça novo upload)'}
+        </span>
+      </div>
+
+      <div className="replay-main">
+        <div className="replay-canvas-wrap">
+          <canvas ref={canvasRef} width={1024} height={1024} />
+          {/* timeline */}
+          <div className="timeline">
+            <input
+              type="range"
+              min={tickRange.start}
+              max={tickRange.end || 1}
+              value={tick}
+              onChange={(e) => seek(Number(e.target.value))}
+              disabled={!detail?.positions?.length}
+            />
+            <div className="timeline-markers">
+              {roundKills.map((k) => {
+                const p = tickRange.end > tickRange.start ? ((k.tick ?? tickRange.start) - tickRange.start) / (tickRange.end - tickRange.start) : 0
+                return <span key={k.id} className="marker kill" style={{ left: `${p * 100}%` }} title={`R${k.round_number} kill`} />
+              })}
+              {detail?.bomb_planted_tick != null && detail && (
+                <span className="marker bomb" style={{ left: `${((detail.bomb_planted_tick - tickRange.start) / (tickRange.end - tickRange.start || 1)) * 100}%` }} title="Plant" />
+              )}
+              {(detail?.bomb_defused_tick ?? detail?.bomb_exploded_tick) != null && detail && (
+                <span className="marker bomb-end" style={{ left: `${(((detail.bomb_defused_tick ?? detail.bomb_exploded_tick ?? 0) - tickRange.start) / (tickRange.end - tickRange.start || 1)) * 100}%` }} title="Defuse/Explode" />
+              )}
+            </div>
+          </div>
+        </div>
+
+        <aside className="kill-feed card">
+          <h3>Abates — Round {roundNum}</h3>
+          {roundKills.length === 0 && <p className="muted small">Sem kills neste round.</p>}
+          <ul>
+            {roundKills.map((k) => (
+              <li key={k.id}>
+                <span className="muted small">{((k.tick ?? 0) / TICK_RATE).toFixed(0)}s</span>{' '}
+                {k.attacker_name ?? 'Mundo'} [{k.weapon ?? '?'}{k.headshot ? ' HS' : ''}{k.is_teamkill ? ' TK' : ''}] → {k.victim_name ?? '?'}
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
+    </div>
+  )
+}

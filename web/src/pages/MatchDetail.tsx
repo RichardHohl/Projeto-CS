@@ -134,7 +134,10 @@ export default function MatchDetail() {
         {match.map_name}{' '}
         <span className="muted">
           {match.score_t} – {match.score_ct} ({match.total_rounds} rounds)
-        </span>
+        </span>{' '}
+        <Link className="badge processing" to={`/matches/${id}/replay`}>
+          Replay 2D
+        </Link>
       </h1>
       <p className="muted small">{match.demo_filename}</p>
 

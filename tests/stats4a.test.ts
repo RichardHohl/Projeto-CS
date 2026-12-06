@@ -93,6 +93,8 @@ function makeDemo(): ParsedDemo {
         { steamid: '444', teamNum: 3, isAlive: true },
       ]],
     ]),
+    bombEvents: [],
+    positions: new Map(),
   }
 }
 

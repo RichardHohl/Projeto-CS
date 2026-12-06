@@ -291,3 +291,44 @@ sempre confirmar que a página do HLTV é da MESMA partida (placar/data).
 npm test            # unitários (sempre) + integração (se houver .dem em fixtures/)
 npm run typecheck   # TypeScript strict
 ```
+
+## Fase 4B — Replay 2D (posição + radar)
+
+### Extração de posições
+
+- `src/parser/positions.ts` amostra posições via `parseTicks` a cada
+  ~4 amostras/segundo (1 a cada 16 ticks @64tick/s) por round, guardando
+  tick, steamid, X, Y, HP, vivo e lado (T/CT).
+- `demo.ts` também extrai eventos de bomba (`bomb_planted`, `bomb_defused`,
+  `bomb_exploded`, `bomb_dropped`, `bomb_pickup`) num array `bombEvents`
+  com tick e site.
+- Armazenamento: coluna `rounds.positions` JSONB com amostras **compactas**
+  `[tick, steamid, x, y, hp, alive, team]` + colunas de ticks de bomba por
+  round (`bomb_planted_tick`, `bomb_defused_tick`, `bomb_exploded_tick`).
+  Herda o RLS existente (rounds já é isolado por usuário via match).
+- **Tamanho medido**: Dust2 (19 rounds) ~5.7 MB JSON; Ancient (28 rounds)
+  ~144k amostras. Dentro do esperado para "poucos MB" por partida.
+- **Tempo de parse com posições** (demo Ancient 440 MB): ~1.6–1.9 s
+  (antes da 4B: ~0.6 s; original pré-4A: ~18 s / 8.8 GB).
+
+### Frontend
+
+- Rota `/matches/:id/replay` — canvas 1024×1024, seletor de round,
+  play/pause, velocidades 0.5/1/2/4x, slider com marcadores de kills
+  (vermelho) e bomba (amarelo plant / verde defuse), feed de kills,
+  jogadores como pontos coloridos (T amarelo, CT azul) com nome; mortos
+  viram X e somem após ~4 s. Interpolação linear entre amostras.
+- Registro de mapas em `web/src/maps/index.ts` — cada mapa precisa de
+  PNG de radar em `web/public/maps/` + calibração `originX/originY/scale`
+  (transformação mundo→pixel testada em `tests/replay.test.ts`).
+- **Pendente**: imagens de radar e calibração visual por mapa. As
+  constantes em `web/src/maps/index.ts` são placeholders.
+
+### Limitações conhecidas
+
+- Partidas salvas antes da 4B não têm `positions` — precisam re-upload
+  (avisado na UI do replay).
+- Sem granadas/smokes no replay (escopo da fase).
+- Morte detectada pela amostra `is_alive=false` (~0.25 s de latência na
+  animação do X).
+- Calibração dos radares pendente de validação visual por mapa.

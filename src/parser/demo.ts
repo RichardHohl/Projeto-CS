@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { parseHeader, parsePlayerInfo, parseEvents, parseTicks } from '@laihoe/demoparser2'
+import { samplePositions, type PositionSample } from './positions.js'
 
 // demoparser2 returns plain JSON objects/arrays. We keep rows loosely typed
 // because the exact columns depend on the demo/game update; normalization
@@ -29,6 +30,17 @@ export interface ParsedDemo {
     isWarmup?: boolean
   }[]
   aliveAtRoundEnd: Map<number, Row[]> // roundNumber -> tick rows (steamid, team_num, is_alive)
+  bombEvents: BombEvent[] // plant/defuse/explode/dropped/pickup with ticks
+  positions: Map<number, PositionSample[]> // roundNumber -> ~4 samples/sec
+}
+
+export interface BombEvent {
+  type: 'planted' | 'defused' | 'exploded' | 'dropped' | 'picked_up'
+  tick: number
+  roundNumber?: number
+  steamid?: string
+  name?: string
+  site?: number
 }
 
 const PLAYER_EXTRAS = ['X', 'Y', 'Z', 'health', 'is_alive', 'team_num']
@@ -222,9 +234,16 @@ export function parseDemo(path: string, onProgress?: ProgressFn): ParsedDemo {
   const players = normalizePlayers(parsePlayerInfo(path))
 
   report(15, 'extraindo eventos')
+  const BOMB_EVENTS = [
+    'bomb_planted',
+    'bomb_defused',
+    'bomb_exploded',
+    'bomb_dropped',
+    'bomb_pickup',
+  ]
   const events = parseEvents(
     path,
-    ['player_death', 'player_hurt', 'round_start', 'round_end', 'grenade_thrown'],
+    ['player_death', 'player_hurt', 'round_start', 'round_end', 'grenade_thrown', ...BOMB_EVENTS],
     PLAYER_EXTRAS,
     OTHER_EXTRAS,
   )
@@ -250,12 +269,41 @@ export function parseDemo(path: string, onProgress?: ProgressFn): ParsedDemo {
   const grenadeThrows = normalizeGrenadeThrows(byEvent.get('grenade_thrown') ?? [])
   assignRoundsByTick(grenadeThrows as Row[], roundStarts)
 
+  // Bomb lifecycle events for the replay markers.
+  const bombEvents: BombEvent[] = []
+  const bombType: Record<string, BombEvent['type']> = {
+    bomb_planted: 'planted',
+    bomb_defused: 'defused',
+    bomb_exploded: 'exploded',
+    bomb_dropped: 'dropped',
+    bomb_pickup: 'picked_up',
+  }
+  for (const [eventName, type] of Object.entries(bombType)) {
+    for (const r of byEvent.get(eventName) ?? []) {
+      bombEvents.push({
+        type,
+        tick: num(r.tick) ?? 0,
+        roundNumber: undefined,
+        steamid: r.user_steamid != null ? String(r.user_steamid) : undefined,
+        name: r.user_name ?? undefined,
+        site: num(r.site),
+        isWarmup: bool(r.is_warmup_period),
+      } as BombEvent & { isWarmup?: boolean })
+    }
+  }
+  // assign round numbers by tick like kills/damage
+  assignRoundsByTick(bombEvents as unknown as Row[], roundStarts)
+  for (const b of bombEvents) delete (b as any).isWarmup
+
   report(60, 'amostrando rounds')
   // Alive states at each round end, used for score inference + clutch stats.
   const aliveAtRoundEnd = sampleAliveAtRoundEnds(path, roundStarts, roundEnds, deaths)
 
+  report(70, 'amostrando posições')
+  const positions = samplePositions(path, roundStarts, roundEnds)
+
   report(80, 'fim da leitura')
-  return { path, header, players, deaths, hurts, roundStarts, roundEnds, grenadeThrows, aliveAtRoundEnd }
+  return { path, header, players, deaths, hurts, roundStarts, roundEnds, grenadeThrows, aliveAtRoundEnd, bombEvents, positions }
 }
 
 /**
