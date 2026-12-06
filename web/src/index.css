@@ -188,3 +188,6 @@ table.table th.sortable:hover { color: var(--text); }
 .round-card { border-left: 4px solid var(--border); }
 .round-card.won-A { border-left-color: #e8c33c; background: rgba(232,195,60,0.05); }
 .round-card.won-B { border-left-color: #4f8cff; background: rgba(79,140,255,0.05); }
+
+.round-picker button.won-A { box-shadow: inset 0 -3px 0 #e8c33c; }
+.round-picker button.won-B { box-shadow: inset 0 -3px 0 #4f8cff; }

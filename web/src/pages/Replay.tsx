@@ -61,6 +61,7 @@ function nadePosAt(n: CompactNade, tick: number): [number, number] | null {
 interface RoundRow {
   round_number: number
   winner: 'T' | 'CT' | null
+  winner_team: 'A' | 'B' | null
   bomb_planted_tick: number | null
   bomb_defused_tick: number | null
   bomb_exploded_tick: number | null
@@ -128,7 +129,7 @@ export default function Replay() {
     if (!id) return
     Promise.all([
       supabase.from('matches').select('id, map_name, score_t, score_ct, total_rounds, replay_path').eq('id', id).single(),
-      supabase.from('rounds').select('round_number, winner, bomb_planted_tick, bomb_defused_tick, bomb_exploded_tick, end_tick').eq('match_id', id).order('round_number'),
+      supabase.from('rounds').select('round_number, winner, winner_team, bomb_planted_tick, bomb_defused_tick, bomb_exploded_tick, end_tick').eq('match_id', id).order('round_number'),
       supabase.from('match_players').select('steamid64, side, players(name)').eq('match_id', id),
       supabase.from('kills').select('id, round_number, tick, attacker_name, attacker_steamid, victim_name, victim_steamid, weapon, headshot, is_teamkill').eq('match_id', id),
     ]).then(([m, r, p, k]) => {
@@ -526,7 +527,7 @@ export default function Replay() {
               {rounds.map((r) => (
                 <button
                   key={r.round_number}
-                  className={r.round_number === roundNum ? 'active' : ''}
+                  className={`${r.round_number === roundNum ? 'active' : ''} won-${r.winner_team ?? 'none'}`}
                   onClick={() => setRoundNum(r.round_number)}
                 >
                   {r.round_number}
