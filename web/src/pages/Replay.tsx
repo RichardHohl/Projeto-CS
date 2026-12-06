@@ -420,6 +420,8 @@ export default function Replay() {
   }
   const elapsedSec = tickRange.end > tickRange.start ? (tick - tickRange.start) / TICK_RATE : 0
   const totalSec = tickRange.end > tickRange.start ? (tickRange.end - tickRange.start) / TICK_RATE : 0
+  const fillPct = tickRange.end > tickRange.start ? ((tick - tickRange.start) / (tickRange.end - tickRange.start)) * 100 : 0
+  const bombPlanted = detail?.bomb_planted_tick != null && tick >= detail.bomb_planted_tick
 
   return (
     <div className="page replay">
@@ -467,6 +469,9 @@ export default function Replay() {
               value={tick}
               onChange={(e) => seek(Number(e.target.value))}
               disabled={!detail?.positions?.length}
+              style={{
+                background: `linear-gradient(to right, ${bombPlanted ? '#ff5252' : '#4f8cff'} ${fillPct}%, #2a2f38 ${fillPct}%)`,
+              }}
             />
             <div className="timeline-markers">
               {roundKills.map((k) => {
@@ -474,9 +479,6 @@ export default function Replay() {
                 const secs = tickRange.end > tickRange.start ? ((k.tick ?? tickRange.start) - tickRange.start) / TICK_RATE : 0
                 return <span key={k.id} className="marker kill" style={{ left: `${p * 100}%` }} title={`kill @ ${fmt(secs)}`} />
               })}
-              {detail?.bomb_planted_tick != null && detail && (
-                <span className="marker bomb" style={{ left: `${((detail.bomb_planted_tick - tickRange.start) / (tickRange.end - tickRange.start || 1)) * 100}%` }} title="Plant" />
-              )}
               {(detail?.bomb_defused_tick ?? detail?.bomb_exploded_tick) != null && detail && (
                 <span className="marker bomb-end" style={{ left: `${(((detail.bomb_defused_tick ?? detail.bomb_exploded_tick ?? 0) - tickRange.start) / (tickRange.end - tickRange.start || 1)) * 100}%` }} title="Defuse/Explode" />
               )}
