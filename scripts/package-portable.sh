@@ -51,14 +51,14 @@ fi
 if [ ! -f "$PKG/start.bat" ]; then
 cat > "$PKG/start.bat" <<'BAT'
 @echo off
-cd /d "%~dp0"
+cd /d "%~dp0app"
 title CS2 Demo Analyzer
 echo ============================================
 echo   CS2 Demo Analyzer - abrindo no navegador...
 echo   NAO FECHE ESTA JANELA enquanto usa o app.
 echo ============================================
 start "" "http://localhost:8787"
-node.exe "app\server.cjs"
+..\node.exe server.cjs
 echo.
 echo O servidor foi encerrado.
 pause
