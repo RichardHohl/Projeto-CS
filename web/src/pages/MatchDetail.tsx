@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 
 interface Match {
@@ -66,6 +66,21 @@ export default function MatchDetail() {
   const [loading, setLoading] = useState(true)
   const [sortKey, setSortKey] = useState<keyof MatchPlayer>('kd')
   const [sortDir, setSortDir] = useState<1 | -1>(-1)
+  const [deleting, setDeleting] = useState(false)
+  const navigate = useNavigate()
+
+  const deleteMatch = async () => {
+    if (!id || deleting) return
+    if (!window.confirm('Excluir esta partida e todos os dados dela (scoreboard, rounds, replay)? Essa ação não pode ser desfeita.')) return
+    setDeleting(true)
+    const { error } = await supabase.from('matches').delete().eq('id', id)
+    if (error) {
+      window.alert(`Erro ao excluir: ${error.message}`)
+      setDeleting(false)
+      return
+    }
+    navigate('/matches')
+  }
 
   useEffect(() => {
     if (!id) return
@@ -137,7 +152,10 @@ export default function MatchDetail() {
         </span>{' '}
         <Link className="badge processing" to={`/matches/${id}/replay`}>
           Replay 2D
-        </Link>
+        </Link>{' '}
+        <button className="btn-danger" onClick={deleteMatch} disabled={deleting}>
+          {deleting ? 'Excluindo...' : 'Excluir'}
+        </button>
       </h1>
       <p className="muted small">{match.demo_filename}</p>
 
