@@ -189,5 +189,6 @@ table.table th.sortable:hover { color: var(--text); }
 .round-card.won-T { border-left-color: #e8c33c; background: rgba(232,195,60,0.05); }
 .round-card.won-CT { border-left-color: #4f8cff; background: rgba(79,140,255,0.05); }
 
+.round-picker button .outcome-icon { font-size: 0.7em; margin-right: 1px; }
 .round-picker button.won-T { box-shadow: inset 0 -3px 0 #e8c33c; }
 .round-picker button.won-CT { box-shadow: inset 0 -3px 0 #4f8cff; }

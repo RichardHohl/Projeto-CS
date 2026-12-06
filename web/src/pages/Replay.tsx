@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { getMap, radarLevel, worldToMap, RADAR_SIZE } from '../maps'
 import { buildFrame, groupByPlayer, type CompactSample } from '../replay/math'
 import { WeaponIcon, HsIcon } from '../components/WeaponIcon'
+import { roundOutcome, OUTCOME_ICON, OUTCOME_LABEL } from '../lib/roundOutcome'
 
 interface Match {
   id: string
@@ -531,7 +532,9 @@ export default function Replay() {
                       key={r.round_number}
                       className={`${r.round_number === roundNum ? 'active' : ''} won-${r.winner ?? 'none'}`}
                       onClick={() => setRoundNum(r.round_number)}
+                      title={`${OUTCOME_LABEL[roundOutcome(r)]} — venceu ${r.winner ?? '?'}`}
                     >
+                      <span className="outcome-icon">{OUTCOME_ICON[roundOutcome(r)]}</span>
                       {r.round_number}
                     </button>
                   ))}

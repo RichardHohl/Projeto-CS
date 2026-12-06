@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { WeaponIcon, HsIcon } from '../components/WeaponIcon'
+import { roundOutcome, OUTCOME_ICON, OUTCOME_LABEL } from '../lib/roundOutcome'
 
 interface Match {
   id: string
@@ -261,7 +262,7 @@ export default function MatchDetail() {
                   )}
                 </strong>
                 <span className="muted small">
-                  venceu: {r.winner ?? '—'}
+                  {OUTCOME_ICON[roundOutcome(r)]} {OUTCOME_LABEL[roundOutcome(r)]} — venceu: {r.winner ?? '—'}
                 </span>
               </div>
               {rk.length > 0 && (
