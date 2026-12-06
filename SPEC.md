@@ -334,11 +334,23 @@ npm run typecheck   # TypeScript strict
   exibido é o majoritário por round (aproximação — jogadores em níveis
   diferentes aparecem no mesmo radar).
 
+- `src/parser/nades.ts` extrai **trajetórias de granadas** via
+  `parseGrenades(path, undefined, false)` — o terceiro argumento `false`
+  mantém só projéteis (sem nuvens de smoke/molotov que persistem):
+  ~220k linhas / <1 s / ~0.7 GB RSS na demo de 290 MB. Com o default
+  (`true`) seriam ~2M linhas / ~5 GB. Amostragem a cada 8 ticks por
+  entidade, agrupada por round via janelas de `round_start`.
+- Armazenamento do replay (Fase 5, Storage): o arquivo
+  `{v:1, rounds:{n: CompactSample[]}, nades:{n: [throwTick, steamid, kind,
+  [[t,x,y],...]]}}` gzipped (~1.3 MB na Dust2; as trajetórias somam só
+  ~30 KB). `kind` ∈ smoke/flash/he/fire/decoy/other com cores próprias
+  no canvas; o projétil em voo é desenhado como ponto animado ao longo da
+  polilinha.
+
 ### Limitações conhecidas
 
-- Partidas salvas antes da 4B não têm `positions` — precisam re-upload
-  (avisado na UI do replay).
-- Sem granadas/smokes no replay (escopo da fase).
+- Partidas salvas antes da 4B/5-nades não têm `positions`/`nades` —
+  precisam re-upload (avisado na UI do replay).
 - Morte detectada pela amostra `is_alive=false` (~0.25 s de latência na
   animação do X).
 - Validação visual fina dos radares pendente (spawns conferem; kills

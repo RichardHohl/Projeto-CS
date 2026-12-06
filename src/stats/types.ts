@@ -1,4 +1,5 @@
 import type { CompactSample } from '../parser/positions.js'
+import type { NadePath } from '../parser/nades.js'
 
 export type TeamSide = 'T' | 'CT'
 
@@ -92,4 +93,6 @@ export interface MatchAnalysis {
   kills: KillRecord[]
   damage: DamageRecord[]
   players: PlayerMatchStats[]
+  /** grenade trajectories per round — replay file only, not persisted to DB */
+  nadePaths?: Map<number, NadePath[]>
 }

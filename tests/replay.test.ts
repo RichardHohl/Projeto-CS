@@ -7,6 +7,8 @@ import {
 } from '../src/parser/positions.js'
 import { buildFrame, groupByPlayer, type CompactSample } from '../web/src/replay/math'
 import { worldToMap, radarLevel, MAPS, RADAR_SIZE } from '../web/src/maps'
+import { buildReplayPayload } from '../src/replay/store.js'
+import { nadeKindOf } from '../src/parser/nades.js'
 
 // Compact row: [tick, steamid, x, y, z, health, alive, team]
 const row = (tick: number, x: number, y: number, z = 0, alive = 1): CompactSample =>
@@ -89,5 +91,34 @@ describe('world→map coordinate transform (awpy/overview formula)', () => {
 describe('samplePositions (integration, needs real demo)', () => {
   it('is exported and returns a Map', () => {
     expect(typeof samplePositions).toBe('function')
+  })
+})
+
+describe('nade paths', () => {
+  it('nadeKindOf maps projectile class names', () => {
+    expect(nadeKindOf('CSmokeGrenadeProjectile')).toBe('smoke')
+    expect(nadeKindOf('CHEGrenadeProjectile')).toBe('he')
+    expect(nadeKindOf('CFlashbangProjectile')).toBe('flash')
+    expect(nadeKindOf('CMolotovProjectile')).toBe('fire')
+    expect(nadeKindOf('CIncendiaryGrenade')).toBe('fire')
+    expect(nadeKindOf('CDecoyProjectile')).toBe('decoy')
+    expect(nadeKindOf('whatever')).toBe('other')
+  })
+
+  it('buildReplayPayload includes nades per round', () => {
+    const match: any = {
+      rounds: [{ roundNumber: 3, positions: [row(100, 0, 0)] }],
+      nadePaths: new Map([
+        [3, [{ throwTick: 500, steamid: '7656', kind: 'smoke' as const, points: [[500, 1.23, -4.56] as [number, number, number], [508, 2, 3] as [number, number, number]] }]],
+      ]),
+    }
+    const p = buildReplayPayload(match)
+    expect(p.rounds['3']).toHaveLength(1)
+    expect(p.nades?.['3']).toEqual([[500, '7656', 'smoke', [[500, 1.2, -4.6], [508, 2, 3]]]])
+  })
+
+  it('buildReplayPayload omits nades when absent', () => {
+    const match: any = { rounds: [{ roundNumber: 1, positions: [row(1, 0, 0)] }] }
+    expect(buildReplayPayload(match).nades).toBeUndefined()
   })
 })

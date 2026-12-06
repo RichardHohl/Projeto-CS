@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { parseHeader, parsePlayerInfo, parseEvents, parseTicks } from '@laihoe/demoparser2'
 import { samplePositions, type PositionSample } from './positions.js'
+import { sampleNadePaths } from './nades.js'
 
 // demoparser2 returns plain JSON objects/arrays. We keep rows loosely typed
 // because the exact columns depend on the demo/game update; normalization
@@ -32,6 +33,7 @@ export interface ParsedDemo {
   aliveAtRoundEnd: Map<number, Row[]> // roundNumber -> tick rows (steamid, team_num, is_alive)
   bombEvents: BombEvent[] // plant/defuse/explode/dropped/pickup with ticks
   positions: Map<number, PositionSample[]> // roundNumber -> ~4 samples/sec
+  nadePaths: Map<number, import('./nades.js').NadePath[]> // roundNumber -> trajectories (replay)
 }
 
 export interface BombEvent {
@@ -302,8 +304,11 @@ export function parseDemo(path: string, onProgress?: ProgressFn): ParsedDemo {
   report(70, 'amostrando posições')
   const positions = samplePositions(path, roundStarts, roundEnds)
 
-  report(80, 'fim da leitura')
-  return { path, header, players, deaths, hurts, roundStarts, roundEnds, grenadeThrows, aliveAtRoundEnd, bombEvents, positions }
+  report(85, 'extraindo trajetórias de granadas')
+  const nadePaths = sampleNadePaths(path, roundStarts)
+
+  report(95, 'fim da leitura')
+  return { path, header, players, deaths, hurts, roundStarts, roundEnds, grenadeThrows, aliveAtRoundEnd, bombEvents, positions, nadePaths }
 }
 
 /**

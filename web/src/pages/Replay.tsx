@@ -15,6 +15,33 @@ interface Match {
 interface ReplayFile {
   v: 1
   rounds: Record<string, CompactSample[]>
+  nades?: Record<string, [number, string, string, [number, number, number][]][]>
+}
+
+type CompactNade = [number, string, string, [number, number, number][]]
+
+const NADE_COLORS: Record<string, string> = {
+  smoke: '#c8c8c8',
+  flash: '#ffd94d',
+  he: '#ff9944',
+  fire: '#ff5544',
+  decoy: '#bb77ff',
+  other: '#999999',
+}
+
+/** Interpolated [x,y] of a nade at `tick`, or null if not flying. */
+function nadePosAt(n: CompactNade, tick: number): [number, number] | null {
+  const pts = n[3]
+  if (tick < pts[0][0] || tick > pts[pts.length - 1][0]) return null
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [t0, x0, y0] = pts[i]
+    const [t1, x1, y1] = pts[i + 1]
+    if (tick >= t0 && tick <= t1) {
+      const f = t1 > t0 ? (tick - t0) / (t1 - t0) : 0
+      return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f]
+    }
+  }
+  return [pts[pts.length - 1][1], pts[pts.length - 1][2]]
 }
 interface RoundRow {
   round_number: number
@@ -238,6 +265,40 @@ export default function Replay() {
         ctx.fillRect(0, 0, canvas.width, canvas.height)
       }
 
+      // grenade trajectories + live projectiles
+      const nades = (replayData?.nades?.[String(roundNum)] ?? []) as CompactNade[]
+      for (const n of nades) {
+        const color = NADE_COLORS[n[2]] ?? NADE_COLORS.other
+        const pts = n[3]
+        ctx.strokeStyle = color
+        ctx.globalAlpha = 0.35
+        ctx.lineWidth = 1.5
+        ctx.beginPath()
+        pts.forEach(([t, x, y], i) => {
+          const { px, py } = worldToMap(mapCfg, x, y)
+          const sx = (px / RADAR_SIZE) * canvas.width
+          const sy = (py / RADAR_SIZE) * canvas.height
+          if (i === 0) ctx.moveTo(sx, sy)
+          else ctx.lineTo(sx, sy)
+        })
+        ctx.stroke()
+        ctx.globalAlpha = 1
+
+        const pos = nadePosAt(n, tickRef.current)
+        if (pos) {
+          const { px, py } = worldToMap(mapCfg, pos[0], pos[1])
+          const sx = (px / RADAR_SIZE) * canvas.width
+          const sy = (py / RADAR_SIZE) * canvas.height
+          ctx.beginPath()
+          ctx.arc(sx, sy, 5, 0, Math.PI * 2)
+          ctx.fillStyle = color
+          ctx.fill()
+          ctx.strokeStyle = '#0b0d10'
+          ctx.lineWidth = 1
+          ctx.stroke()
+        }
+      }
+
       const frame = buildFrame(byPlayer, tickRef.current, FADE_TICKS)
       for (const p of frame) {
         const { px, py } = worldToMap(mapCfg, p.x, p.y)
@@ -275,7 +336,7 @@ export default function Replay() {
     }
     img.onload = draw
     draw()
-  }, [tick, detail, byPlayer, mapCfg, radarImg, nameOf])
+  }, [tick, detail, byPlayer, mapCfg, radarImg, nameOf, replayData, roundNum])
 
   const seek = (t: number) => {
     tickRef.current = t

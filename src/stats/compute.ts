@@ -533,5 +533,6 @@ export function computeMatchStats(demo: ParsedDemo): MatchAnalysis {
     kills,
     damage,
     players,
+    nadePaths: demo.nadePaths,
   }
 }

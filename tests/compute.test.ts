@@ -81,6 +81,7 @@ function makeDemo(): ParsedDemo {
     ]),
     bombEvents: [],
     positions: new Map(),
+    nadePaths: new Map(),
   }
 }
 

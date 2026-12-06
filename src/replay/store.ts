@@ -14,6 +14,8 @@ export const REPLAY_BUCKET = 'replays'
 export interface ReplayFile {
   v: 1
   rounds: Record<string, CompactSample[]>
+  /** grenade trajectories per round: [throwTick, steamid, kind, [[t,x,y],...]] */
+  nades?: Record<string, [number, string, string, [number, number, number][]][]>
 }
 
 export function buildReplayPayload(match: MatchAnalysis): ReplayFile {
@@ -21,7 +23,19 @@ export function buildReplayPayload(match: MatchAnalysis): ReplayFile {
   for (const r of match.rounds) {
     if (r.positions?.length) rounds[String(r.roundNumber)] = r.positions
   }
-  return { v: 1, rounds }
+  const nades: ReplayFile['nades'] = {}
+  if (match.nadePaths) {
+    for (const [rn, paths] of match.nadePaths) {
+      if (paths.length === 0) continue
+      nades[String(rn)] = paths.map((n) => [
+        n.throwTick,
+        n.steamid,
+        n.kind,
+        n.points.map((p) => [p[0], Math.round(p[1] * 10) / 10, Math.round(p[2] * 10) / 10] as [number, number, number]),
+      ])
+    }
+  }
+  return Object.keys(nades).length ? { v: 1, rounds, nades } : { v: 1, rounds }
 }
 
 export function replayObjectPath(userId: string | undefined, matchId: string): string {
