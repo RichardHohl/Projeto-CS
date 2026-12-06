@@ -20,7 +20,9 @@ body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
-.page { max-width: 1100px; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+html { font-size: 17px; }
+
+.page { max-width: 1600px; margin: 0 auto; padding: 1.25rem 2rem 4rem; }
 .center { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
@@ -81,7 +83,7 @@ table.table th { color: var(--muted); font-weight: 600; }
 .kill-list li { padding: 0.15rem 0; }
 
 .stat-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 0.75rem; margin-bottom: 1.5rem;
 }
 .stat { display: flex; flex-direction: column; gap: 0.2rem; margin-bottom: 0; }
@@ -144,7 +146,7 @@ table.table th.sortable:hover { color: var(--text); }
 .marker { position: absolute; width: 3px; height: 10px; border-radius: 2px; transform: translateX(-50%); }
 .marker.kill { background: #ff6b6b; }
 .marker.bomb-end { background: #8fe0b0; }
-.kill-feed { min-width: 260px; max-width: 320px; }
+.kill-feed { min-width: 300px; max-width: 400px; }
 .kill-feed ul { list-style: none; padding: 0; font-size: 0.88rem; }
 .kill-feed li { padding: 0.2rem 0; border-bottom: 1px solid var(--border); }
 @media (max-width: 800px) { .replay-main { flex-direction: column; } }
