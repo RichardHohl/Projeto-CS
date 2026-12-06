@@ -143,6 +143,19 @@ app.post('/api/upload', requireAuth, async (req: AuthedRequest, res, next) => {
   }
 })
 
+// Serve the built frontend (web/dist) when present — used by the portable
+// package and for local prod-build checks. In dev, Vite on :5173 proxies
+// /api here, so this is harmless.
+const DIST_DIR = process.env.WEB_DIST ?? join(process.cwd(), 'web', 'dist')
+if (existsSync(join(DIST_DIR, 'index.html'))) {
+  app.use(express.static(DIST_DIR))
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && !req.path.startsWith('/api/')) {
+      res.sendFile(join(DIST_DIR, 'index.html'))
+    } else next()
+  })
+}
+
 // Basic error handler — never leak internals to the client.
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
   console.error('[api]', err)

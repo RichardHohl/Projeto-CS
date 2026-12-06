@@ -140,3 +140,14 @@ A calibrada mundo->pixel usa os parametros `pos_x/pos_y/scale` do arquivo
 - [x] Fase 4A: parser 28x mais rapido, KAST/assists/rating/multikills, progresso do job
 - [x] Fase 4B: replay 2D (posicoes ~4Hz, bomba, radar por mapa)
 - [ ] Integracao FACEIT / stats avancadas restantes (first kills, trades)
+
+## Versão portátil Windows (beta fechado)
+
+Existe um pacote portátil que roda API+worker+frontend num processo só,
+sem instalação: `dist-portable/cs2-analyzer-portable.zip` (gerado por
+`scripts/package-portable.sh`). O usuário extrai, dá duplo clique em
+`start.bat` e abre http://localhost:8787. Supabase segue na nuvem.
+
+Nota de segurança: o `.env` dentro do pacote contém a service_role key
+— trate o zip como material sensível (beta fechado entre pessoas de
+confiança). Se vazar, rotacione a chave no painel do Supabase.
