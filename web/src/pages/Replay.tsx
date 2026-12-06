@@ -456,9 +456,9 @@ export default function Replay() {
             ))}
           </select>
         </label>
-        <span className="muted small">
-          {!detail ? 'Carregando posições...' : detail.positions?.length ? `${detail.positions.length} amostras` : 'Sem dados de posição (partida antiga — faça novo upload)'}
-        </span>
+        {detail && !detail.positions?.length && (
+          <span className="muted small">Sem dados de posição (partida antiga — faça novo upload)</span>
+        )}
       </div>
 
       <div className="replay-main">
