@@ -227,12 +227,12 @@ export default function Replay() {
     let lo = 0, hi = rows.length - 1
     while (lo < hi) {
       const m = (lo + hi) >> 1
-      if (rows[m][0] < t) lo = m + 1
+      if (rows[m].tick < t) lo = m + 1
       else hi = m
     }
-    const cands = [rows[lo], rows[lo - 1]].filter(Boolean) as CompactSample[]
-    cands.sort((a, b) => Math.abs(a[0] - t) - Math.abs(b[0] - t))
-    return cands[0]?.[7] ?? 0
+    const cands = [rows[lo], rows[lo - 1]].filter(Boolean)
+    cands.sort((a, b) => Math.abs(a.tick - t) - Math.abs(b.tick - t))
+    return cands[0]?.teamNum ?? 0
   }
 
   const tickRange = useMemo(() => {
