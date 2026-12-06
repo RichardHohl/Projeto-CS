@@ -28,7 +28,7 @@ interface MatchPlayer {
   utility_damage: number
   mvps: number
   rounds_played: number
-  players: { name: string } | null
+  players: { name: string }[] | { name: string } | null
 }
 interface Kill {
   id: number
@@ -73,7 +73,8 @@ export default function PlayerMatch() {
   if (loading) return <div className="center muted">Carregando...</div>
   if (!player) return <div className="center muted">Jogador não encontrado nesta partida.</div>
 
-  const name = player.players?.name ?? player.steamid64
+  const rel = Array.isArray(player.players) ? player.players[0] : player.players
+  const name = rel?.name ?? player.steamid64
 
   return (
     <div className="page">

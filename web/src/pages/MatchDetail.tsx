@@ -37,7 +37,7 @@ interface MatchPlayer {
   utility_damage: number
   mvps: number
   rounds_played: number
-  players: { name: string } | null
+  players: { name: string }[] | { name: string } | null
 }
 interface Round {
   round_number: number
@@ -98,12 +98,10 @@ export default function MatchDetail() {
     })
   }, [id])
 
-  if (loading) return <div className="center muted">Carregando partida...</div>
-  if (!match) return <div className="center muted">Partida não encontrada.</div>
-
   const sortedPlayers = useMemo(() => {
     const val = (p: MatchPlayer): number | string => {
-      if (sortKey === 'players') return p.players?.name ?? p.steamid64
+      const rel = Array.isArray(p.players) ? p.players[0] : p.players
+      if (sortKey === 'players') return rel?.name ?? p.steamid64
       const v = p[sortKey]
       return typeof v === 'number' ? v : String(v ?? '')
     }
@@ -116,6 +114,9 @@ export default function MatchDetail() {
       return cmp * sortDir
     })
   }, [players, sortKey, sortDir])
+
+  if (loading) return <div className="center muted">Carregando partida...</div>
+  if (!match) return <div className="center muted">Partida não encontrada.</div>
 
   const toggleSort = (key: keyof MatchPlayer) => {
     if (key === sortKey) setSortDir((d) => (d === 1 ? -1 : 1))
@@ -191,7 +192,7 @@ export default function MatchDetail() {
               <tr key={p.steamid64}>
                 <td>
                   <Link to={`/matches/${id}/player/${p.steamid64}`}>
-                    {p.players?.name ?? p.steamid64}
+                    {(Array.isArray(p.players) ? p.players[0]?.name : p.players?.name) ?? p.steamid64}
                   </Link>
                 </td>
                 <td>{p.side ?? '—'}</td>
