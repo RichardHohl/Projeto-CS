@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { getMap, radarLevel, worldToMap, RADAR_SIZE } from '../maps'
 import { buildFrame, groupByPlayer, type CompactSample } from '../replay/math'
+import { WeaponIcon, HsIcon } from '../components/WeaponIcon'
 
 interface Match {
   id: string
@@ -510,7 +511,7 @@ export default function Replay() {
             {roundKills.map((k) => (
               <li key={k.id}>
                 <span className="muted small">{fmt(tickRange.end > tickRange.start ? ((k.tick ?? tickRange.start) - tickRange.start) / TICK_RATE : 0)}</span>{' '}
-                {k.attacker_name ?? 'Mundo'} [{k.weapon ?? '?'}{k.headshot ? ' HS' : ''}{k.is_teamkill ? ' TK' : ''}] → {k.victim_name ?? '?'}
+                {k.attacker_name ?? 'Mundo'} <WeaponIcon weapon={k.weapon} size={16} /> {k.headshot && <HsIcon />}{k.is_teamkill ? ' TK' : ''} → {k.victim_name ?? '?'}
               </li>
             ))}
           </ul>

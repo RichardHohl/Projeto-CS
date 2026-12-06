@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { WeaponIcon, HsIcon } from '../components/WeaponIcon'
 
 interface Match {
   id: string
@@ -268,7 +269,7 @@ export default function MatchDetail() {
                   {rk.map((k) => (
                     <li key={k.id}>
                       {k.attacker_name ?? 'Mundo'}{' '}
-                      <span className="muted">[{k.weapon ?? '?'}{k.headshot ? ' · HS' : ''}{k.is_teamkill ? ' · TK' : ''}]</span>{' '}
+                      <WeaponIcon weapon={k.weapon} size={15} /> {k.headshot && <HsIcon />}{k.is_teamkill ? ' TK' : ''}{' '}
                       → {k.victim_name ?? '?'}
                     </li>
                   ))}

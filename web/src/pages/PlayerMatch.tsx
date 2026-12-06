@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { WeaponIcon, HsIcon } from '../components/WeaponIcon'
 
 interface MatchPlayer {
   steamid64: string
@@ -115,7 +116,7 @@ export default function PlayerMatch() {
         {kills.map((k) => (
           <li key={k.id}>
             <span className="muted">R{k.round_number ?? '?'} · </span>
-            {name} <span className="muted">[{k.weapon ?? '?'}{k.headshot ? ' · HS' : ''}{k.is_teamkill ? ' · TK' : ''}]</span> →{' '}
+            {name} <WeaponIcon weapon={k.weapon} size={15} /> {k.headshot && <HsIcon />}{k.is_teamkill ? ' TK' : ''} →{' '}
             {k.victim_name ?? '?'}
           </li>
         ))}

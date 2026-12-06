@@ -160,3 +160,7 @@ table.table th.sortable:hover { color: var(--text); }
 
 .jobs-head { display: flex; align-items: center; justify-content: space-between; }
 .jobs-head h2 { margin-bottom: 0.5rem; }
+
+.weapon-icon { vertical-align: -4px; }
+.weapon-text { color: var(--muted); font-size: 0.85em; }
+.hs-icon { vertical-align: -1px; margin-left: 2px; }
