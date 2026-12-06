@@ -85,7 +85,9 @@ export default function PlayerMatch() {
       </header>
 
       <h1>{name}</h1>
-      <p className="muted small">Time inicial: {player.side ?? '—'}</p>
+      <p className="muted small">
+        {player.side === 'T' ? 'Time A (começou no T)' : player.side === 'CT' ? 'Time B (começou no CT)' : 'Time: —'}
+      </p>
 
       <div className="stat-grid">
         <div className="card stat"><span className="stat-value">{player.kills}</span><span className="muted">Kills</span></div>

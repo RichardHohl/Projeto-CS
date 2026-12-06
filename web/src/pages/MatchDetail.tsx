@@ -134,6 +134,66 @@ export default function MatchDetail() {
     killsByRound.set(rn, arr)
   }
 
+  // side = side the team STARTED on; teams swap at halftime/OT.
+  // Time A = started on T (score_t), Time B = started on CT (score_ct).
+  const teamA = sortedPlayers.filter((p) => p.side === 'T')
+  const teamB = sortedPlayers.filter((p) => p.side === 'CT')
+
+  const scoreTable = (rows: MatchPlayer[]) => (
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr>
+            <Th k="players" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Jogador" />
+            <Th k="kills" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="K" />
+            <Th k="deaths" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="D" />
+            <Th k="assists" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="A" />
+            <Th k="flash_assists" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="FA" />
+            <Th k="kd" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="K/D" />
+            <Th k="adr" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="ADR" />
+            <Th k="headshot_percent" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="HS%" />
+            <Th k="opening_duel_win_percent" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="OD%" />
+            <Th k="kast_percent" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="KAST" />
+            <Th k="rating" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Rating (aprox.)" tip="Rating 2.0 aproximado (fórmula comunitária) — não é o Rating 3.0 oficial do HLTV" />
+            <Th k="multi_kills_2" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="2k/3k/4k/A" />
+            <Th k="clutches" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Clutch W/L" />
+            <Th k="utility_damage" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Util dmg" />
+            <Th k="mvps" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="MVPs" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <tr key={p.steamid64}>
+              <td>
+                <Link to={`/matches/${id}/player/${p.steamid64}`}>
+                  {(Array.isArray(p.players) ? p.players[0]?.name : p.players?.name) ?? p.steamid64}
+                </Link>
+              </td>
+              <td>{p.kills}</td>
+              <td>{p.deaths}</td>
+              <td>{p.assists}</td>
+              <td>{p.flash_assists}</td>
+              <td>{Number(p.kd).toFixed(2)}</td>
+              <td>{Number(p.adr).toFixed(1)}</td>
+              <td>{Number(p.headshot_percent).toFixed(1)}</td>
+              <td>{Number(p.opening_duel_win_percent).toFixed(1)}</td>
+              <td>{Number(p.kast_percent).toFixed(1)}</td>
+              <td>{Number(p.rating).toFixed(2)}</td>
+              <td>
+                {p.multi_kills_2}/{p.multi_kills_3}/{p.multi_kills_4}/{p.aces}
+              </td>
+              <td>
+                {p.clutches}/{p.clutch_lost}
+              </td>
+              <td>{Number(p.utility_damage).toFixed(0)}</td>
+              <td>{p.mvps}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+
   return (
     <div className="page">
       <header className="topbar">
@@ -149,7 +209,7 @@ export default function MatchDetail() {
       <h1>
         {match.map_name}{' '}
         <span className="muted">
-          {match.score_t} – {match.score_ct} ({match.total_rounds} rounds)
+          Time A {match.score_t} – {match.score_ct} Time B
         </span>{' '}
         <Link className="badge processing" to={`/matches/${id}/replay`}>
           Replay 2D
@@ -158,67 +218,24 @@ export default function MatchDetail() {
           {deleting ? 'Excluindo...' : 'Excluir'}
         </button>
       </h1>
-      <p className="muted small">{match.demo_filename}</p>
+      <p className="muted small">
+        {match.demo_filename} — Time A começou no lado T; os times trocam de lado no
+        intervalo e no overtime (melhor de 13, 12 rounds por lado).
+      </p>
 
       <h2>Scoreboard</h2>
       <p className="muted small">
         Rating = aproximação comunitária do HLTV Rating 2.0 (fórmula oficial é confidencial).
         Clique nos cabeçalhos para ordenar.
       </p>
-      <div className="table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <Th k="players" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Jogador" />
-              <Th k="side" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Time" />
-              <Th k="kills" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="K" />
-              <Th k="deaths" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="D" />
-              <Th k="assists" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="A" />
-              <Th k="flash_assists" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="FA" />
-              <Th k="kd" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="K/D" />
-              <Th k="adr" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="ADR" />
-              <Th k="headshot_percent" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="HS%" />
-              <Th k="opening_duel_win_percent" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="OD%" />
-              <Th k="kast_percent" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="KAST" />
-              <Th k="rating" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Rating (aprox.)" tip="Rating 2.0 aproximado (fórmula comunitária) — não é o Rating 3.0 oficial do HLTV" />
-              <Th k="multi_kills_2" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="2k/3k/4k/A" />
-              <Th k="clutches" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Clutch W/L" />
-              <Th k="utility_damage" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Util dmg" />
-              <Th k="mvps" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="MVPs" />
-            </tr>
-          </thead>
-          <tbody>
-            {sortedPlayers.map((p) => (
-              <tr key={p.steamid64}>
-                <td>
-                  <Link to={`/matches/${id}/player/${p.steamid64}`}>
-                    {(Array.isArray(p.players) ? p.players[0]?.name : p.players?.name) ?? p.steamid64}
-                  </Link>
-                </td>
-                <td>{p.side ?? '—'}</td>
-                <td>{p.kills}</td>
-                <td>{p.deaths}</td>
-                <td>{p.assists}</td>
-                <td>{p.flash_assists}</td>
-                <td>{Number(p.kd).toFixed(2)}</td>
-                <td>{Number(p.adr).toFixed(1)}</td>
-                <td>{Number(p.headshot_percent).toFixed(1)}</td>
-                <td>{Number(p.opening_duel_win_percent).toFixed(1)}</td>
-                <td>{Number(p.kast_percent).toFixed(1)}</td>
-                <td>{Number(p.rating).toFixed(2)}</td>
-                <td>
-                  {p.multi_kills_2}/{p.multi_kills_3}/{p.multi_kills_4}/{p.aces}
-                </td>
-                <td>
-                  {p.clutches}/{p.clutch_lost}
-                </td>
-                <td>{Number(p.utility_damage).toFixed(0)}</td>
-                <td>{p.mvps}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <h3>
+        Time A <span className="muted">(começou no T) — {match.score_t}</span>
+      </h3>
+      {scoreTable(teamA)}
+      <h3>
+        Time B <span className="muted">(começou no CT) — {match.score_ct}</span>
+      </h3>
+      {scoreTable(teamB)}
 
       <h2>Rounds</h2>
       <ul className="round-list">
