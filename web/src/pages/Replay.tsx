@@ -486,7 +486,7 @@ export default function Replay() {
               {roundKills.map((k) => {
                 const p = tickRange.end > tickRange.start ? ((k.tick ?? tickRange.start) - tickRange.start) / (tickRange.end - tickRange.start) : 0
                 const secs = tickRange.end > tickRange.start ? ((k.tick ?? tickRange.start) - tickRange.start) / TICK_RATE : 0
-                const team = teamAtTick(k.victim_steamid, k.tick ?? tickRange.start)
+                const team = teamAtTick(k.attacker_steamid, k.tick ?? tickRange.start) || teamAtTick(k.victim_steamid, k.tick ?? tickRange.start)
                 const color = team === 2 ? '#ff5252' : team === 3 ? '#4f8cff' : '#ff6b6b'
                 return <span key={k.id} className="marker kill" style={{ left: `${p * 100}%`, background: color }} title={`${k.victim_name ?? '?'} · ${fmt(secs)}`} />
               })}
