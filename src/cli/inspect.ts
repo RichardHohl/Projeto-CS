@@ -5,6 +5,7 @@
  * Prints: map, score, round list, kills (who killed who, weapon, headshot, tick).
  */
 import { parseDemo, demoExists } from '../parser/demo.js'
+import { computeMatchStats } from '../stats/compute.js'
 
 function argPath(): string {
   const p = process.argv[2] ?? process.env.DEMO_PATH
@@ -20,51 +21,42 @@ function argPath(): string {
 }
 
 const demo = parseDemo(argPath())
-const playDeaths = demo.deaths.filter((d) => !d.isWarmup && (d.roundNumber ?? 0) > 0)
+const match = computeMatchStats(demo)
 
 console.log('=== DEMO INSPECT ===')
 console.log(`File:     ${demo.path}`)
-console.log(`Map:      ${demo.header.map_name ?? 'unknown'}`)
-if (demo.header.server_name) console.log(`Server:   ${demo.header.server_name}`)
+console.log(`Map:      ${match.mapName}`)
+if (match.serverName) console.log(`Server:   ${match.serverName}`)
 console.log(`Players:  ${demo.players.length}`)
 for (const p of demo.players) {
   console.log(`  - ${p.name} (${p.steamid}) team=${p.teamNumber}`)
 }
 
-// Score comes from round winners inferred by alive state at round end
-// (same logic as the stats engine, kept simple here).
-const playRounds = new Set<number>()
-for (const r of demo.roundStarts) if (!r.isWarmup && (r.roundNumber ?? 0) > 0) playRounds.add(r.roundNumber!)
-for (const d of playDeaths) if (d.roundNumber != null) playRounds.add(d.roundNumber)
-for (const k of demo.aliveAtRoundEnd.keys()) playRounds.add(k)
-
-let scoreT = 0
-let scoreCT = 0
-const roundLines: string[] = []
-for (const rn of [...playRounds].sort((a, b) => a - b)) {
-  const alive = demo.aliveAtRoundEnd.get(rn) ?? []
-  const tAlive = alive.some((r) => r.teamNum === 2 && r.isAlive)
-  const ctAlive = alive.some((r) => r.teamNum === 3 && r.isAlive)
-  let winner = '?'
-  if (tAlive && !ctAlive) { winner = 'T'; scoreT++ }
-  else if (ctAlive && !tAlive) { winner = 'CT'; scoreCT++ }
-  roundLines.push(`  Round ${String(rn).padStart(2)}: winner=${winner}  (T ${scoreT} - ${scoreCT} CT)`)
+console.log(`\n=== SCORE: T ${match.scoreT} - ${match.scoreCT} CT (${match.totalRounds} rounds) ===`)
+for (const r of match.rounds) {
+  const reason = (demo.roundEnds.find((e) => e.roundNumber === r.roundNumber)?.reason as string) ?? ''
+  console.log(
+    `  Round ${String(r.roundNumber).padStart(2)}: winner=${r.winner ?? '?'}${reason ? ` (${reason})` : ''}  ` +
+    `(T ${r.tScoreAfter} - ${r.ctScoreAfter} CT)`,
+  )
 }
 
-console.log(`\n=== SCORE: T ${scoreT} - ${scoreCT} CT (${playRounds.size} rounds) ===`)
-console.log(roundLines.join('\n'))
-
-console.log(`\n=== KILLS (${playDeaths.length}) ===`)
-for (const d of playDeaths.sort((a, b) => a.tick - b.tick)) {
-  const atk = d.attackerName ?? d.attackerSteamid ?? 'WORLD'
-  const vic = d.victimName ?? d.victimSteamid ?? '?'
+console.log(`\n=== KILLS (${match.kills.length}) ===`)
+for (const k of [...match.kills].sort((a, b) => a.tick - b.tick)) {
+  const atk = k.attackerName ?? k.attackerSteamid ?? 'WORLD'
+  const vic = k.victimName ?? k.victimSteamid ?? '?'
   const flags = [
-    d.headshot ? 'HS' : '',
-    d.isWarmup ? 'warmup' : '',
-    d.attackerTeamNum != null && d.attackerTeamNum === d.victimTeamNum ? 'TK' : '',
+    k.headshot ? 'HS' : '',
+    k.isTeamkill ? 'TK' : '',
+    k.isWorldKill ? 'world' : '',
+    k.noscope ? 'noscope' : '',
+    k.thrusmoke ? 'thrusmoke' : '',
+    k.penetration ? 'pen' : '',
+    k.revenge ? 'revenge' : '',
+    k.dominated ? 'dominated' : '',
   ].filter(Boolean).join(',')
   console.log(
-    `  r${String(d.roundNumber ?? '?').padStart(2)} tick=${String(d.tick).padStart(6)}  ` +
-    `${atk}  --[${d.weapon ?? '?'}${flags ? ` | ${flags}` : ''}]-->  ${vic}`,
+    `  r${String(k.roundNumber).padStart(2)} tick=${String(k.tick).padStart(6)}  ` +
+    `${atk}  --[${k.weapon ?? '?'}${flags ? ` | ${flags}` : ''}]-->  ${vic}`,
   )
 }

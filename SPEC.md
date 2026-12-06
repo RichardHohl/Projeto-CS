@@ -69,11 +69,11 @@ tick (`X`, `Y`, `is_alive`, `team_num`, `mvps`).
 
 ## Decisões e aproximações (importante!)
 
-1. **Vencedor do round**: eventos `round_end` nem sempre expõem o vencedor
-   de forma confiável entre updates do jogo. Inferimos pelo estado `is_alive`
-   amostrado no tick de fim do round: o time com jogadores vivos vence.
-   Se o evento `round_end` tiver campo de vencedor explícito, ele tem
-   prioridade. **Validar com demos reais** e ajustar se necessário.
+1. **Vencedor do round**: o evento `round_end` expõe `winner` ('T'/'CT'),
+   `reason` (ex: `bomb_defused`, `t_killed`) e `total_rounds_played` —
+   confirmado na demo real FURIA x NAVI (de_ancient). Usamos esse campo
+   quando presente; como fallback, inferimos por `is_alive` no tick de fim
+   do round (quem tem jogadores vivos vence).
 
 2. **Placar**: conta vitórias inferidas por round (não usa `team_rounds_total`,
    que tem formato ambíguo no parser).
@@ -95,9 +95,16 @@ tick (`X`, `Y`, `is_alive`, `team_num`, `mvps`).
    válido e diferente da vítima. Teamkills contam como kill do atacante
    (flag `is_teamkill` na tabela `kills`).
 
-7. **Granadas**: `parseGrenades` retorna 1 linha por tick por granada;
-   deduplicamos por `entity_id` (primeiro tick) e contamos por jogador.
-   Posições das trajetórias ficam disponíveis para uso futuro (replay).
+7. **Granadas**: `parseGrenades` retorna 1 linha por tick por entidade —
+   milhões de linhas numa demo grande. Cada granada jogada gera DOIS
+   tipos de entidade no parser (projétil `*Projectile` + efeito como
+   nuvem de smoke/fogo), com entity ids diferentes. Contamos apenas
+   entidades `*Projectile` (mais `CDecoyGrenade`, que não tem variante
+   projétil) deduplicadas por `steamid + grenade_entity_id` (o id só é
+   único por jogador, e o campo real é `grenade_entity_id`, não
+   `entity_id` como na doc antiga). Contagem aproximada — matching
+   projétil↔efeito por tick+posição pode refinar depois. Posições das
+   trajetórias ficam disponíveis para uso futuro (replay).
 
 8. **Demo original**: processada localmente/worker e descartada. Nada de
    `.dem` no Supabase Storage (limite de 50 MB do plano grátis).

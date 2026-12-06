@@ -43,6 +43,7 @@ export function computeMatchStats(demo: ParsedDemo): MatchAnalysis {
   // ---- rounds -----------------------------------------------------------
   const roundNumbers = new Set<number>()
   for (const r of demo.roundStarts) if (!r.isWarmup && (r.roundNumber ?? 0) > 0) roundNumbers.add(r.roundNumber!)
+  for (const e of demo.roundEnds) if (!e.isWarmup && (e.roundNumber ?? 0) > 0) roundNumbers.add(e.roundNumber!)
   for (const d of playDeaths) if (d.roundNumber != null) roundNumbers.add(d.roundNumber)
   for (const k of demo.aliveAtRoundEnd.keys()) roundNumbers.add(k)
   const sortedRoundNums = [...roundNumbers].sort((a, b) => a - b)

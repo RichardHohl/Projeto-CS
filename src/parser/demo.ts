@@ -98,25 +98,45 @@ function normalizeRoundEvents(rows: any): Row[] {
   return list.map((r) => ({
     ...r,
     tick: num(r.tick) ?? 0,
-    roundNumber: num(r.total_rounds_played),
+    // round_end exposes both `round` and `total_rounds_played`; round_start
+    // may only have one of them depending on the game update.
+    roundNumber: num(r.total_rounds_played ?? r.round),
     isWarmup: bool(r.is_warmup_period),
+    reason: r.reason ?? undefined,
+    winner: r.winner ?? undefined,
   }))
 }
 
+// Grenade types without a `*Projectile` variant (e.g. decoys) that should
+// still count as throws.
+const COUNTED_GRENADE_TYPES = new Set(['CDecoyGrenade'])
+
+function isCountedGrenadeType(grenadeType: string): boolean {
+  return grenadeType.endsWith('Projectile') || COUNTED_GRENADE_TYPES.has(grenadeType)
+}
+
 /**
- * Deduplicate grenade trajectory rows: demoparser returns one row per tick,
- * we keep only the first tick per grenade entity.
+ * Deduplicate grenade trajectory rows: demoparser returns one row per tick.
+ * We keep only projectile entities (one per thrown nade) — effect entities
+ * like smoke clouds and molotov fires are separate entities and would
+ * double-count. entity ids are only unique per player, so the dedup key
+ * includes the steamid.
  */
 function summarizeGrenades(rows: any): ParsedDemo['grenadeThrows'] {
   const list = Array.isArray(rows) ? rows : []
   const seen = new Map<string, ParsedDemo['grenadeThrows'][number]>()
   for (const r of list) {
-    const key = String(r.entity_id ?? `${r.steamid}:${r.tick}:${r.grenade_type}`)
+    const grenadeType = String(r.grenade_type ?? 'unknown')
+    if (!isCountedGrenadeType(grenadeType)) continue
+    // The entity id field is `grenade_entity_id` in current versions
+    // (`entity_id` in older docs). Fall back to a composite key.
+    const entityId = r.grenade_entity_id ?? r.entity_id
+    const key = `${r.steamid}|${entityId ?? `${grenadeType}:${r.tick}`}`
     if (seen.has(key)) continue
     seen.set(key, {
       steamid: String(r.steamid ?? ''),
       name: String(r.name ?? ''),
-      grenadeType: String(r.grenade_type ?? 'unknown'),
+      grenadeType,
       tick: num(r.tick) ?? 0,
     })
   }
@@ -169,7 +189,13 @@ function sampleAliveAtRoundEnds(
   deaths: Row[],
 ): Map<number, Row[]> {
   const result = new Map<number, Row[]>()
-  const playRounds = roundStarts.filter((r) => !r.isWarmup && (r.roundNumber ?? 0) > 0)
+  // Prefer round_end events: they carry winner/reason and mark round end.
+  // Fall back to round_start if a demo lacks round_end events.
+  const boundaryEvents =
+    roundEnds.filter((e) => e.roundNumber != null && e.roundNumber > 0 && !e.isWarmup).length > 0
+      ? roundEnds.filter((e) => e.roundNumber != null && e.roundNumber > 0 && !e.isWarmup)
+      : roundStarts.filter((r) => !r.isWarmup && (r.roundNumber ?? 0) > 0)
+  const playRounds = boundaryEvents
   if (playRounds.length === 0) return result
 
   const endByRound = new Map<number, number>()
