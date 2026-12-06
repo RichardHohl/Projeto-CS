@@ -8,13 +8,14 @@ export interface Sample {
   steamid: string
   x: number
   y: number
+  z: number
   health: number
   isAlive: boolean
   teamNum: number
 }
 
-/** Compact DB row: [tick, steamid, x, y, health, alive, team] */
-export type CompactSample = [number, string, number, number, number, number, number]
+/** Compact DB row: [tick, steamid, x, y, z, health, alive, team] */
+export type CompactSample = [number, string, number, number, number, number, number, number]
 
 export function decompress(c: CompactSample): Sample {
   return {
@@ -22,9 +23,10 @@ export function decompress(c: CompactSample): Sample {
     steamid: c[1],
     x: c[2],
     y: c[3],
-    health: c[4],
-    isAlive: c[5] === 1,
-    teamNum: c[6],
+    z: c[4],
+    health: c[5],
+    isAlive: c[6] === 1,
+    teamNum: c[7],
   }
 }
 
@@ -32,6 +34,7 @@ export interface FramePlayer {
   steamid: string
   x: number
   y: number
+  z: number
   health: number
   isAlive: boolean
   teamNum: number
@@ -65,13 +68,13 @@ export function buildFrame(
     const next = samples[lo]
     const prev = lo > 0 ? samples[lo - 1] : undefined
 
-    let x: number, y: number, health: number, isAlive: boolean, teamNum: number, deadFor: number
+    let x: number, y: number, z: number, health: number, isAlive: boolean, teamNum: number, deadFor: number
     if (!prev) {
       // before first sample — hold first
-      x = next.x; y = next.y; health = next.health; isAlive = next.isAlive; teamNum = next.teamNum
+      x = next.x; y = next.y; z = next.z; health = next.health; isAlive = next.isAlive; teamNum = next.teamNum
       deadFor = next.isAlive ? -1 : Math.max(0, tick - next.tick)
     } else if (next.tick === tick || !next) {
-      x = prev.x; y = prev.y; health = prev.health; isAlive = prev.isAlive; teamNum = prev.teamNum
+      x = prev.x; y = prev.y; z = prev.z; health = prev.health; isAlive = prev.isAlive; teamNum = prev.teamNum
       deadFor = prev.isAlive ? -1 : Math.max(0, tick - prev.tick)
     } else {
       // interpolate prev -> next
@@ -79,6 +82,7 @@ export function buildFrame(
       const f = span > 0 ? (tick - prev.tick) / span : 0
       x = prev.x + (next.x - prev.x) * f
       y = prev.y + (next.y - prev.y) * f
+      z = prev.z + (next.z - prev.z) * f
       health = prev.health // hp steps are fine un-interpolated
       isAlive = next.isAlive // alive state follows the LATER sample
       teamNum = next.teamNum
@@ -86,7 +90,7 @@ export function buildFrame(
     }
     // If the player died between prev and next, next.isAlive=false — deadFor
     // approximated from next.tick; good enough for the fade.
-    out.push({ steamid, x, y, health, isAlive, teamNum, deadFor })
+    out.push({ steamid, x, y, z, health, isAlive, teamNum, deadFor })
   }
   return out
 }

@@ -57,6 +57,8 @@ Onde achar as chaves: painel do Supabase → projeto → **Project Settings → 
    - `supabase/migrations/20261206000000_init.sql`
    - `supabase/migrations/20261207000000_add_winner_team.sql`
    - `supabase/migrations/20261208000000_phase3_users_jobs_rls.sql`
+   - `supabase/migrations/20261209000000_phase4a_stats_progress.sql`
+   - `supabase/migrations/20261210000000_phase4b_replay.sql`
 2. **Login por e-mail**: Authentication → Sign In / Providers → **Email** habilitado.
    - Para não precisar confirmar e-mail em dev: Authentication → Sign In / Up → desligue "Confirm email".
 
@@ -111,10 +113,30 @@ tests/             — unitários + integração + RLS/job lifecycle
 SPEC.md            — arquitetura, decisões e próximos passos
 ```
 
+## Replay 2D — imagens de radar (uma vez)
+
+Os PNGs de radar NAO sao commitados (sao assets do jogo). Baixe de
+`github.com/pnxenopoulos/awpy-data` (release mais recente -> `images.zip`,
+pasta `radars/`) ou extraia do seu CS2 com
+[ValveResourceFormat](https://s2v.app/) e coloque em `web/public/maps/`:
+
+```
+web/public/maps/de_dust2.png
+de_ancient.png
+de_nuke.png
+de_nuke_lower.png   (mapas com 2 niveis)
+```
+
+Mapas suportados hoje: Dust2, Ancient, Nuke (com nivel inferior).
+A calibrada mundo->pixel usa os parametros `pos_x/pos_y/scale` do arquivo
+`resource/overviews/<mapa>.txt` do jogo — ja configurados em
+`web/src/maps/index.ts` para adicionar um mapa novo basta cadastrar la.
+
 ## Status
 
 - [x] Fase 1: CLI de inspeção (mapa, placar, rounds, kills)
 - [x] Fase 2: estatísticas por jogador + schema Supabase (validadas vs HLTV)
 - [x] Fase 3: login, upload, fila de jobs, RLS, telas de partidas/jogador
-- [ ] Replay 2D / mapa tático
-- [ ] Integração FACEIT / stats avançadas (KAST, assists, rating)
+- [x] Fase 4A: parser 28x mais rapido, KAST/assists/rating/multikills, progresso do job
+- [x] Fase 4B: replay 2D (posicoes ~4Hz, bomba, radar por mapa)
+- [ ] Integracao FACEIT / stats avancadas restantes (first kills, trades)

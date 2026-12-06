@@ -7,3 +7,6 @@ fixtures/*.zip
 *.log
 .DS_Store
 uploads/
+
+# Radar images are Valve game assets — keep local, do not commit
+web/public/maps/*.png

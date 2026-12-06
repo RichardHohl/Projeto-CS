@@ -7,16 +7,17 @@ export interface PositionSample {
   steamid: string
   x: number
   y: number
+  z: number // altitude — picks radar level on multi-level maps (Nuke)
   health: number
   isAlive: boolean
   teamNum: number // 2 = T, 3 = CT (current side)
 }
 
-/** Compact DB format: [tick, steamid, x, y, health, alive(0/1), teamNum] */
-export type CompactSample = [number, string, number, number, number, number, number]
+/** Compact DB format: [tick, steamid, x, y, z, health, alive(0/1), teamNum] */
+export type CompactSample = [number, string, number, number, number, number, number, number]
 
 export function compactSample(s: PositionSample): CompactSample {
-  return [s.tick, s.steamid, s.x, s.y, s.health, s.isAlive ? 1 : 0, s.teamNum]
+  return [s.tick, s.steamid, s.x, s.y, s.z, s.health, s.isAlive ? 1 : 0, s.teamNum]
 }
 
 export function decompressSample(c: CompactSample): PositionSample {
@@ -25,13 +26,14 @@ export function decompressSample(c: CompactSample): PositionSample {
     steamid: c[1],
     x: c[2],
     y: c[3],
-    health: c[4],
-    isAlive: c[5] === 1,
-    teamNum: c[6],
+    z: c[4],
+    health: c[5],
+    isAlive: c[6] === 1,
+    teamNum: c[7],
   }
 }
 
-const PROPS = ['X', 'Y', 'health', 'is_alive', 'team_num']
+const PROPS = ['X', 'Y', 'Z', 'health', 'is_alive', 'team_num']
 
 /**
  * Sample every player's position ~`rate` times per second during each
@@ -93,6 +95,7 @@ export function samplePositions(
       steamid: String(row.steamid ?? ''),
       x: Number(row.X ?? 0),
       y: Number(row.Y ?? 0),
+      z: Number(row.Z ?? 0),
       health: Number(row.health ?? 0),
       isAlive: row.is_alive === true || row.is_alive === 1,
       teamNum: Number(row.team_num ?? 0),

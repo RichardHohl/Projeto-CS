@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { getMap, worldToMap } from '../maps'
+import { getMap, radarLevel, worldToMap, RADAR_SIZE } from '../maps'
 import { buildFrame, groupByPlayer, type CompactSample } from '../replay/math'
 
 interface Match {
@@ -153,6 +153,18 @@ export default function Replay() {
     return () => cancelAnimationFrame(rafRef.current)
   }, [playing, speed, tickRange])
 
+  // pick the dominant radar level for the round (multi-level maps like Nuke)
+  const radarImg = useMemo(() => {
+    if (!mapCfg) return ''
+    if (!mapCfg.imageLower || !detail?.positions?.length) return mapCfg.image
+    let lower = 0, upper = 0
+    for (const c of detail.positions) {
+      if (radarLevel(mapCfg, c[4]) === 'lower') lower++
+      else upper++
+    }
+    return lower > upper ? mapCfg.imageLower : mapCfg.image
+  }, [mapCfg, detail])
+
   // draw frame
   useEffect(() => {
     const canvas = canvasRef.current
@@ -161,7 +173,7 @@ export default function Replay() {
     if (!ctx) return
 
     const img = new Image()
-    img.src = mapCfg.image
+    img.src = radarImg
     const draw = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       if (img.complete && img.naturalWidth > 0) {
@@ -174,8 +186,8 @@ export default function Replay() {
       const frame = buildFrame(byPlayer, tickRef.current, FADE_TICKS)
       for (const p of frame) {
         const { px, py } = worldToMap(mapCfg, p.x, p.y)
-        const sx = (px / mapCfg.imageWidth) * canvas.width
-        const sy = (py / mapCfg.imageHeight) * canvas.height
+        const sx = (px / RADAR_SIZE) * canvas.width
+        const sy = (py / RADAR_SIZE) * canvas.height
         if (sx < -20 || sy < -20 || sx > canvas.width + 20 || sy > canvas.height + 20) continue
 
         const alpha = p.isAlive ? 1 : Math.max(0, 1 - p.deadFor / FADE_TICKS)
@@ -208,7 +220,7 @@ export default function Replay() {
     }
     img.onload = draw
     draw()
-  }, [tick, detail, byPlayer, mapCfg, nameOf])
+  }, [tick, detail, byPlayer, mapCfg, radarImg, nameOf])
 
   const seek = (t: number) => {
     tickRef.current = t

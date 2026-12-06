@@ -298,12 +298,13 @@ npm run typecheck   # TypeScript strict
 
 - `src/parser/positions.ts` amostra posições via `parseTicks` a cada
   ~4 amostras/segundo (1 a cada 16 ticks @64tick/s) por round, guardando
-  tick, steamid, X, Y, HP, vivo e lado (T/CT).
+  tick, steamid, X, Y, **Z** (altitude — escolhe o nível do radar em mapas
+  com 2 andares), HP, vivo e lado (T/CT).
 - `demo.ts` também extrai eventos de bomba (`bomb_planted`, `bomb_defused`,
   `bomb_exploded`, `bomb_dropped`, `bomb_pickup`) num array `bombEvents`
   com tick e site.
 - Armazenamento: coluna `rounds.positions` JSONB com amostras **compactas**
-  `[tick, steamid, x, y, hp, alive, team]` + colunas de ticks de bomba por
+  `[tick, steamid, x, y, z, hp, alive, team]` + colunas de ticks de bomba por
   round (`bomb_planted_tick`, `bomb_defused_tick`, `bomb_exploded_tick`).
   Herda o RLS existente (rounds já é isolado por usuário via match).
 - **Tamanho medido**: Dust2 (19 rounds) ~5.7 MB JSON; Ancient (28 rounds)
@@ -318,11 +319,20 @@ npm run typecheck   # TypeScript strict
   (vermelho) e bomba (amarelo plant / verde defuse), feed de kills,
   jogadores como pontos coloridos (T amarelo, CT azul) com nome; mortos
   viram X e somem após ~4 s. Interpolação linear entre amostras.
-- Registro de mapas em `web/src/maps/index.ts` — cada mapa precisa de
-  PNG de radar em `web/public/maps/` + calibração `originX/originY/scale`
-  (transformação mundo→pixel testada em `tests/replay.test.ts`).
-- **Pendente**: imagens de radar e calibração visual por mapa. As
-  constantes em `web/src/maps/index.ts` são placeholders.
+- Registro de mapas em `web/src/maps/index.ts`. Transformação
+  mundo→pixel idêntica à do awpy/HLTV:
+  `px = (x - pos_x)/scale`, `py = (pos_y - y)/scale` em espaço 1024×1024,
+  onde `pos_x/pos_y/scale` vêm do `resource/overviews/<mapa>.txt` do jogo
+  (valores de `awpy-data/map_data.json`, ClientVersion 2000951).
+  Validado: spawns de T/CT caem nos quadrantes corretos do radar de Dust2.
+- **Radares**: PNGs 1024×1024 de `github.com/pnxenopoulos/awpy-data`
+  (release `images.zip` → `radars/`) — pipeline que extrai os assets do
+  CS2 e já aplica rotate/zoom do overview. **Não commitados** (assets da
+  Valve); baixar para `web/public/maps/` (gitignored). Alternativa:
+  extrair do próprio CS2 com ValveResourceFormat (S2V).
+- **Mapas com 2 níveis** (Nuke): `imageLower` + `levelSplitZ`; o nível
+  exibido é o majoritário por round (aproximação — jogadores em níveis
+  diferentes aparecem no mesmo radar).
 
 ### Limitações conhecidas
 
@@ -331,4 +341,5 @@ npm run typecheck   # TypeScript strict
 - Sem granadas/smokes no replay (escopo da fase).
 - Morte detectada pela amostra `is_alive=false` (~0.25 s de latência na
   animação do X).
-- Calibração dos radares pendente de validação visual por mapa.
+- Validação visual fina dos radares pendente (spawns conferem; kills
+  ainda não foram conferidos um a um no mapa).
