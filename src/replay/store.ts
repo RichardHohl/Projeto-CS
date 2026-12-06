@@ -14,8 +14,8 @@ export const REPLAY_BUCKET = 'replays'
 export interface ReplayFile {
   v: 1
   rounds: Record<string, CompactSample[]>
-  /** grenade trajectories per round: [throwTick, steamid, kind, [[t,x,y],...]] */
-  nades?: Record<string, [number, string, string, [number, number, number][]][]>
+  /** grenade trajectories per round: [throwTick, steamid, kind, [[t,x,y],...], expireTick?] */
+  nades?: Record<string, [number, string, string, [number, number, number][], number?][]>
 }
 
 export function buildReplayPayload(match: MatchAnalysis): ReplayFile {
@@ -27,12 +27,12 @@ export function buildReplayPayload(match: MatchAnalysis): ReplayFile {
   if (match.nadePaths) {
     for (const [rn, paths] of match.nadePaths) {
       if (paths.length === 0) continue
-      nades[String(rn)] = paths.map((n) => [
-        n.throwTick,
-        n.steamid,
-        n.kind,
-        n.points.map((p) => [p[0], Math.round(p[1] * 10) / 10, Math.round(p[2] * 10) / 10] as [number, number, number]),
-      ])
+      nades[String(rn)] = paths.map((n): [number, string, string, [number, number, number][], number?] => {
+        const pts = n.points.map((p) => [p[0], Math.round(p[1] * 10) / 10, Math.round(p[2] * 10) / 10] as [number, number, number])
+        return n.expireTick != null
+          ? [n.throwTick, n.steamid, n.kind, pts, n.expireTick]
+          : [n.throwTick, n.steamid, n.kind, pts]
+      })
     }
   }
   return Object.keys(nades).length ? { v: 1, rounds, nades } : { v: 1, rounds }

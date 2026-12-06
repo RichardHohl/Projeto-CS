@@ -18,7 +18,12 @@ interface ReplayFile {
   nades?: Record<string, [number, string, string, [number, number, number][]][]>
 }
 
-type CompactNade = [number, string, string, [number, number, number][]]
+type CompactNade = [number, string, string, [number, number, number][], number?]
+
+/** Visual radius of a smoke cloud in world units (~cloud extent on radar). */
+const SMOKE_RADIUS = 200
+/** Fallback smoke duration in ticks (18s @ 64tick) when expireTick absent. */
+const SMOKE_TICKS = 18 * 64
 
 const NADE_COLORS: Record<string, string> = {
   smoke: '#c8c8c8',
@@ -305,6 +310,42 @@ export default function Replay() {
           ctx.lineWidth = 1
           ctx.stroke()
         }
+
+        // smoke cloud: circle + shrinking pie timer while active
+        if (n[2] === 'smoke') {
+          const land = pts[pts.length - 1]
+          const landTick = land[0]
+          const expire = n[4] ?? landTick + SMOKE_TICKS
+          if (nowTick >= landTick && nowTick <= expire) {
+            const { px, py } = worldToMap(mapCfg, land[1], land[2])
+            const cx = (px / RADAR_SIZE) * canvas.width
+            const cy = (py / RADAR_SIZE) * canvas.height
+            const r = (SMOKE_RADIUS / mapCfg.scale) * (canvas.width / RADAR_SIZE)
+            const remain = Math.max(0, (expire - nowTick) / (expire - landTick))
+
+            ctx.beginPath()
+            ctx.arc(cx, cy, r, 0, Math.PI * 2)
+            ctx.fillStyle = 'rgba(205,212,225,0.15)'
+            ctx.fill()
+            ctx.strokeStyle = 'rgba(215,222,235,0.55)'
+            ctx.lineWidth = 1.5
+            ctx.stroke()
+
+            // pie sector = fraction of smoke time remaining
+            ctx.beginPath()
+            ctx.moveTo(cx, cy)
+            ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + remain * Math.PI * 2)
+            ctx.closePath()
+            ctx.fillStyle = 'rgba(255,217,77,0.28)'
+            ctx.fill()
+
+            ctx.fillStyle = 'rgba(255,255,255,0.9)'
+            ctx.font = '600 13px system-ui'
+            ctx.textAlign = 'center'
+            ctx.textBaseline = 'middle'
+            ctx.fillText(`${Math.ceil((expire - nowTick) / TICK_RATE)}s`, cx, cy)
+          }
+        }
       }
 
       const frame = buildFrame(byPlayer, tickRef.current, FADE_TICKS)
@@ -365,7 +406,12 @@ export default function Replay() {
     )
   }
 
-  const progress = tickRange.end > tickRange.start ? (tick - tickRange.start) / (tickRange.end - tickRange.start) : 0
+  const fmt = (sec: number) => {
+    const s = Math.max(0, Math.floor(sec))
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  }
+  const elapsedSec = tickRange.end > tickRange.start ? (tick - tickRange.start) / TICK_RATE : 0
+  const totalSec = tickRange.end > tickRange.start ? (tickRange.end - tickRange.start) / TICK_RATE : 0
 
   return (
     <div className="page replay">
@@ -389,9 +435,6 @@ export default function Replay() {
             ))}
           </select>
         </label>
-        <button onClick={() => setPlaying((p) => !p)} disabled={!detail}>
-          {playing ? 'Pausar' : 'Play'}
-        </button>
         <div className="speeds">
           {SPEEDS.map((s) => (
             <button key={s} className={speed === s ? 'active' : ''} onClick={() => setSpeed(s)}>
@@ -420,7 +463,8 @@ export default function Replay() {
             <div className="timeline-markers">
               {roundKills.map((k) => {
                 const p = tickRange.end > tickRange.start ? ((k.tick ?? tickRange.start) - tickRange.start) / (tickRange.end - tickRange.start) : 0
-                return <span key={k.id} className="marker kill" style={{ left: `${p * 100}%` }} title={`R${k.round_number} kill`} />
+                const secs = tickRange.end > tickRange.start ? ((k.tick ?? tickRange.start) - tickRange.start) / TICK_RATE : 0
+                return <span key={k.id} className="marker kill" style={{ left: `${p * 100}%` }} title={`kill @ ${fmt(secs)}`} />
               })}
               {detail?.bomb_planted_tick != null && detail && (
                 <span className="marker bomb" style={{ left: `${((detail.bomb_planted_tick - tickRange.start) / (tickRange.end - tickRange.start || 1)) * 100}%` }} title="Plant" />
@@ -430,6 +474,14 @@ export default function Replay() {
               )}
             </div>
           </div>
+          <div className="replay-transport">
+            <button className="play-btn" onClick={() => setPlaying((p) => !p)} disabled={!detail?.positions?.length}>
+              {playing ? '⏸ Pausar' : '▶ Play'}
+            </button>
+            <span className="time mono">
+              {fmt(elapsedSec)} / {fmt(totalSec)}
+            </span>
+          </div>
         </div>
 
         <aside className="kill-feed card">
@@ -438,7 +490,7 @@ export default function Replay() {
           <ul>
             {roundKills.map((k) => (
               <li key={k.id}>
-                <span className="muted small">{((k.tick ?? 0) / TICK_RATE).toFixed(0)}s</span>{' '}
+                <span className="muted small">{fmt(tickRange.end > tickRange.start ? ((k.tick ?? tickRange.start) - tickRange.start) / TICK_RATE : 0)}</span>{' '}
                 {k.attacker_name ?? 'Mundo'} [{k.weapon ?? '?'}{k.headshot ? ' HS' : ''}{k.is_teamkill ? ' TK' : ''}] → {k.victim_name ?? '?'}
               </li>
             ))}

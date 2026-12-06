@@ -25,6 +25,8 @@ export interface NadePath {
   kind: NadeKind
   /** [tick, x, y] subsampled along the flight */
   points: [number, number, number][]
+  /** tick when the effect ends (smoke: landing + ~18s). Only for 'smoke'. */
+  expireTick?: number
 }
 
 const TYPE_MAP: Record<string, NadeKind> = {
@@ -57,6 +59,8 @@ const MAX_TICK_GAP = 32
 const MAX_JUMP = 800
 /** Positions closer than this (units) count as "landed/stationary". */
 const STILL_EPS = 2
+/** CS2 smoke cloud duration: ~18s from bloom (landing + short fuse). */
+const SMOKE_TICKS = Math.round(18 * 64)
 
 /**
  * Split one entity's rows into flight segments: a new segment starts
@@ -99,8 +103,8 @@ function trimLandedTail(rows: Row[]): Row[] {
     if (Math.hypot(Number(r.x ?? 0) - lx, Number(r.y ?? 0) - ly) > STILL_EPS) break
     cut--
   }
-  // keep at least the landing point itself
-  return rows.slice(0, Math.max(cut, 2))
+  // keep the last moving point AND the landing point itself
+  return rows.slice(0, Math.min(Math.max(cut + 1, 2), rows.length))
 }
 
 /**
@@ -173,11 +177,13 @@ export function sampleNadePaths(
       const throwTick = points[0][0]
       const rn = roundAt(throwTick)
       if (rn == null) continue
+      const landTick = Number(flight[flight.length - 1].tick)
       const nade: NadePath = {
         throwTick,
         steamid: String(flight[0].steamid ?? ''),
         kind,
         points,
+        ...(kind === 'smoke' ? { expireTick: landTick + SMOKE_TICKS } : {}),
       }
       const arr = result.get(rn) ?? []
       arr.push(nade)
