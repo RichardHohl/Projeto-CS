@@ -27,6 +27,8 @@ const FIRE_RADIUS = 150
 /** Fallback effect durations in ticks when expireTick absent. */
 const SMOKE_TICKS = 18 * 64
 const FIRE_TICKS = 7 * 64
+/** Nade trajectory trail stays visible this long after landing (8s). */
+const NADE_TRAIL_TICKS = 8 * 64
 
 const AREA_FX: Record<string, { radius: number; fill: string; stroke: string; pie: string; ticks: number }> = {
   smoke: { radius: SMOKE_RADIUS, fill: 'rgba(205,212,225,0.15)', stroke: 'rgba(215,222,235,0.55)', pie: 'rgba(255,217,77,0.28)', ticks: SMOKE_TICKS },
@@ -302,8 +304,9 @@ export default function Replay() {
         const pts = n[3]
         const flying = nadePosAt(n, nowTick) != null
         const landed = nowTick > pts[pts.length - 1][0]
-        if (!flying && nowTick < pts[0][0]) continue // not thrown yet
-
+        const trailVisible =
+          (flying || landed) && nowTick <= pts[pts.length - 1][0] + NADE_TRAIL_TICKS
+        if (trailVisible) {
         // draw only the portion already flown
         ctx.strokeStyle = color
         ctx.globalAlpha = flying ? 0.55 : landed ? 0.18 : 0
@@ -333,6 +336,7 @@ export default function Replay() {
           ctx.strokeStyle = '#0b0d10'
           ctx.lineWidth = 1
           ctx.stroke()
+        }
         }
 
         // area effect (smoke cloud / molotov fire): circle + shrinking pie timer
