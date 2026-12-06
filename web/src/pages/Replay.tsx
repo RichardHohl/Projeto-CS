@@ -265,26 +265,34 @@ export default function Replay() {
         ctx.fillRect(0, 0, canvas.width, canvas.height)
       }
 
-      // grenade trajectories + live projectiles
+      // grenade trajectories: real-time trail (only the flown part) + live dot
       const nades = (replayData?.nades?.[String(roundNum)] ?? []) as CompactNade[]
+      const nowTick = tickRef.current
       for (const n of nades) {
         const color = NADE_COLORS[n[2]] ?? NADE_COLORS.other
         const pts = n[3]
+        const flying = nadePosAt(n, nowTick) != null
+        const landed = nowTick > pts[pts.length - 1][0]
+        if (!flying && nowTick < pts[0][0]) continue // not thrown yet
+
+        // draw only the portion already flown
         ctx.strokeStyle = color
-        ctx.globalAlpha = 0.35
-        ctx.lineWidth = 1.5
+        ctx.globalAlpha = flying ? 0.55 : landed ? 0.18 : 0
+        ctx.lineWidth = flying ? 2 : 1.5
         ctx.beginPath()
-        pts.forEach(([t, x, y], i) => {
+        let started = false
+        for (const [t, x, y] of pts) {
+          if (t > nowTick) break
           const { px, py } = worldToMap(mapCfg, x, y)
           const sx = (px / RADAR_SIZE) * canvas.width
           const sy = (py / RADAR_SIZE) * canvas.height
-          if (i === 0) ctx.moveTo(sx, sy)
+          if (!started) { ctx.moveTo(sx, sy); started = true }
           else ctx.lineTo(sx, sy)
-        })
+        }
         ctx.stroke()
         ctx.globalAlpha = 1
 
-        const pos = nadePosAt(n, tickRef.current)
+        const pos = nadePosAt(n, nowTick)
         if (pos) {
           const { px, py } = worldToMap(mapCfg, pos[0], pos[1])
           const sx = (px / RADAR_SIZE) * canvas.width
