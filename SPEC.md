@@ -171,8 +171,21 @@ tick (`X`, `Y`, `is_alive`, `team_num`, `mvps`).
 
 12. **KAST** — % de rounds com Kill (inimigo, sem TK), Assist, Sobrevivência
     (vivo no fim do round) ou Morte Trocada. Trade: um teammate do morto
-    mata o assassino dentro de 5s (320 ticks) após a morte — mesma janela
-    usada pelo HLTV/Leetify.
+    mata o assassino dentro de 5s (320 ticks) após a morte.
+
+    EXPERIMENTO (validação Dust2 vs HLTV, erro L1 total em pontos %):
+
+    | Variante | Erro L1 |
+    |---|---|
+    | 5s trade + survive sempre conta (atual) | **26.3** ← adotada |
+    | survive só conta se o time venceu | 36.9 |
+    | trade 3s (janela awpy) | 26.3 (empate; adamb fica exato mas ropz/xK pioram) |
+    | survive-só-vitória + trade 3s | 36.8 |
+
+    As hipóteses (a) survive-em-round-perdido e (b) janela de 3s NÃO
+    melhoraram no Dust2 — mantida a implementação original. Na demo Nuke
+    as variantes divergem até ~17pp em alguns jogadores, então a
+    definição exata do HLTV segue incerta; documentado como limitação.
 
 13. **Rating** — "Rating 2.0 (aproximação)": a fórmula oficial do HLTV é
     CONFIDENCIAL — e o HLTV migrou para **Rating 3.0** (out/2025), que usa

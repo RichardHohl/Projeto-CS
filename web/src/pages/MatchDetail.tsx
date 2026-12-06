@@ -158,7 +158,7 @@ export default function MatchDetail() {
               <Th k="headshot_percent" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="HS%" />
               <Th k="opening_duel_win_percent" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="OD%" />
               <Th k="kast_percent" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="KAST" />
-              <Th k="rating" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Rating" />
+              <Th k="rating" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Rating (aprox.)" tip="Rating 2.0 aproximado (fórmula comunitária) — não é o Rating 3.0 oficial do HLTV" />
               <Th k="multi_kills_2" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="2k/3k/4k/A" />
               <Th k="clutches" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Clutch W/L" />
               <Th k="utility_damage" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} label="Util dmg" />
@@ -240,18 +240,20 @@ export default function MatchDetail() {
 function Th({
   k,
   label,
+  tip,
   sortKey,
   sortDir,
   onSort,
 }: {
   k: keyof MatchPlayer
   label: string
+  tip?: string
   sortKey: keyof MatchPlayer
   sortDir: 1 | -1
   onSort: (k: keyof MatchPlayer) => void
 }) {
   return (
-    <th className="sortable" onClick={() => onSort(k)}>
+    <th className="sortable" onClick={() => onSort(k)} title={tip}>
       {label}
       {sortKey === k ? (sortDir === -1 ? ' ↓' : ' ↑') : ''}
     </th>
