@@ -81,6 +81,7 @@ export async function saveMatch(match: MatchAnalysis, demoPath: string): Promise
       match_id: matchId,
       round_number: r.roundNumber,
       winner: r.winner,
+      winner_team: r.winnerTeam,
       end_tick: r.endTick,
       t_score_after: r.tScoreAfter,
       ct_score_after: r.ctScoreAfter,

@@ -68,9 +68,20 @@ export function computeMatchStats(demo: ParsedDemo): MatchAnalysis {
   }
 
   const rounds: RoundSummary[] = []
-  let scoreT = 0
-  let scoreCT = 0
+  let scoreT = 0 // team that started on T (initial team_number 2)
+  let scoreCT = 0 // team that started on CT (initial team_number 3)
   const winnerByRound = new Map<number, TeamSide | null>()
+
+  // Teams swap sides at halftime (and possibly in OT). Track which initial
+  // team occupies each side per round using the alive-state samples, which
+  // carry each player's current team_num.
+  const initTeamBySteamid = new Map<string, number>()
+  for (const p of demo.players) initTeamBySteamid.set(p.steamid, p.teamNumber)
+  // initTeamNum -> current side team_num, carried forward until updated
+  const sideByInitTeam = new Map<number, number>()
+  for (const t of initTeamBySteamid.values()) {
+    if ((t === T_NUM || t === CT_NUM) && !sideByInitTeam.has(t)) sideByInitTeam.set(t, t)
+  }
 
   for (const rn of sortedRoundNums) {
     let winner: TeamSide | null = winnerFromRoundEnd(endEventByRound.get(rn))
@@ -82,11 +93,33 @@ export function computeMatchStats(demo: ParsedDemo): MatchAnalysis {
       else if (aliveCT && !aliveT) winner = 'CT'
     }
     winnerByRound.set(rn, winner)
-    if (winner === 'T') scoreT++
-    if (winner === 'CT') scoreCT++
+
+    // Refresh side mapping from this round's alive sample.
+    for (const r of aliveRows) {
+      const init = initTeamBySteamid.get(r.steamid)
+      if (init != null && (r.teamNum === T_NUM || r.teamNum === CT_NUM)) {
+        sideByInitTeam.set(init, r.teamNum)
+      }
+    }
+
+    // Which initial team won? The winner side's team_num maps back to an
+    // initial team via sideByInitTeam (invert the map).
+    let winnerTeam: 'A' | 'B' | null = null
+    if (winner != null) {
+      const winnerSideNum = winner === 'T' ? T_NUM : CT_NUM
+      for (const [init, side] of sideByInitTeam) {
+        if (side === winnerSideNum && (init === T_NUM || init === CT_NUM)) {
+          winnerTeam = init === T_NUM ? 'A' : 'B'
+        }
+      }
+    }
+    if (winnerTeam === 'A') scoreT++
+    else if (winnerTeam === 'B') scoreCT++
+
     rounds.push({
       roundNumber: rn,
       winner,
+      winnerTeam,
       endTick: endTickByRound.get(rn) ?? demo.aliveAtRoundEnd.get(rn)?.[0]?.tick ?? 0,
       tScoreAfter: scoreT,
       ctScoreAfter: scoreCT,
@@ -124,15 +157,31 @@ export function computeMatchStats(demo: ParsedDemo): MatchAnalysis {
   }))
 
   // ---- damage -----------------------------------------------------------
-  const damage: DamageRecord[] = playHurts.map((h) => ({
-    roundNumber: h.roundNumber ?? undefined,
-    tick: h.tick,
-    attackerSteamid: h.attackerSteamid,
-    victimSteamid: h.victimSteamid,
-    damage: num(h.damage),
-    hitgroup: h.hitgroup,
-    weapon: h.weapon,
-  }))
+  // `dmg_health` includes overkill (an AWP headshot reports ~400+ even though
+  // players have 100 HP). Stats sites count EFFECTIVE damage: capped at the
+  // victim's health before the hit. We track each victim's HP per round —
+  // it starts at 100 and only decreases (no healing in CS2).
+  const sortedHurts = [...playHurts].sort((a, b) => a.tick - b.tick)
+  const damage: DamageRecord[] = []
+  const effectiveByIndex: number[] = []
+  const hpBefore = new Map<string, number>()
+  sortedHurts.forEach((h, i) => {
+    const key = `${h.victimSteamid ?? '?'}|${h.roundNumber ?? 0}`
+    const before = hpBefore.get(key) ?? 100
+    const raw = num(h.damage)
+    const effective = Math.min(raw, before)
+    hpBefore.set(key, Math.max(0, before - effective))
+    effectiveByIndex[i] = effective
+    damage.push({
+      roundNumber: h.roundNumber ?? undefined,
+      tick: h.tick,
+      attackerSteamid: h.attackerSteamid,
+      victimSteamid: h.victimSteamid,
+      damage: effective,
+      hitgroup: h.hitgroup,
+      weapon: h.weapon,
+    })
+  })
 
   // ---- per-player stats --------------------------------------------------
   const stats = new Map<string, PlayerMatchStats>()
@@ -176,12 +225,19 @@ export function computeMatchStats(demo: ParsedDemo): MatchAnalysis {
     }
   }
 
-  // ADR: total damage dealt / rounds played
+  // ADR: total EFFECTIVE damage dealt / rounds played. Skip friendly fire —
+  // damage to teammates doesn't count toward ADR on stats sites.
   const damageByPlayer = new Map<string, number>()
-  for (const h of playHurts) {
-    if (!h.attackerSteamid || h.attackerSteamid === h.victimSteamid) continue
-    damageByPlayer.set(h.attackerSteamid, (damageByPlayer.get(h.attackerSteamid) ?? 0) + num(h.damage))
-  }
+  sortedHurts.forEach((h, i) => {
+    if (!h.attackerSteamid || h.attackerSteamid === h.victimSteamid) return
+    if (h.attackerTeamNum != null && h.victimTeamNum != null && h.attackerTeamNum === h.victimTeamNum) {
+      return
+    }
+    damageByPlayer.set(
+      h.attackerSteamid,
+      (damageByPlayer.get(h.attackerSteamid) ?? 0) + effectiveByIndex[i],
+    )
+  })
   for (const [sid, dmg] of damageByPlayer) {
     const s = ensure(sid)
     s.adr = totalRounds > 0 ? dmg / totalRounds : 0

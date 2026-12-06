@@ -27,7 +27,7 @@ console.log(`Parsing ${demoPath} ...`)
 const demo = parseDemo(demoPath)
 const match = computeMatchStats(demo)
 
-console.log(`\n=== ${match.mapName} — T ${match.scoreT} x ${match.scoreCT} CT — ${match.totalRounds} rounds ===\n`)
+console.log(`\n=== ${match.mapName} — TeamA(T-start) ${match.scoreT} x ${match.scoreCT} TeamB(CT-start) — ${match.totalRounds} rounds ===\n`)
 console.log(
   'Player'.padEnd(20) +
   'K'.padStart(4) + 'D'.padStart(4) + 'K/D'.padStart(7) +

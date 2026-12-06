@@ -90,6 +90,8 @@ function normalizeHurts(rows: any): Row[] {
     weapon: r.weapon ?? undefined,
     roundNumber: num(r.total_rounds_played),
     isWarmup: bool(r.is_warmup_period),
+    attackerTeamNum: num(r.attacker_team_num ?? r.attacker_team_number),
+    victimTeamNum: num(r.user_team_num ?? r.user_team_number ?? r.team_num),
   }))
 }
 
@@ -98,9 +100,10 @@ function normalizeRoundEvents(rows: any): Row[] {
   return list.map((r) => ({
     ...r,
     tick: num(r.tick) ?? 0,
-    // round_end exposes both `round` and `total_rounds_played`; round_start
-    // may only have one of them depending on the game update.
-    roundNumber: num(r.total_rounds_played ?? r.round),
+    // Raw round fields are unreliable across game versions (`round` and
+    // `total_rounds_played` have inconsistent meanings). Canonical round
+    // numbers are assigned later from tick order in parseDemo.
+    roundNumber: undefined as number | undefined,
     isWarmup: bool(r.is_warmup_period),
     reason: r.reason ?? undefined,
     winner: r.winner ?? undefined,
@@ -143,6 +146,58 @@ function summarizeGrenades(rows: any): ParsedDemo['grenadeThrows'] {
   return [...seen.values()]
 }
 
+/**
+ * Canonical round numbering: the `round`/`total_rounds_played` fields on
+ * round events change meaning between game versions, so we number rounds
+ * by tick order instead. Real round_end events have a winner; warmup /
+ * match-start markers don't.
+ */
+function numberRounds(roundStarts: Row[], roundEnds: Row[]): void {
+  const realEnds = roundEnds
+    .filter((e) => e.winner != null)
+    .sort((a, b) => a.tick - b.tick)
+  // Fallback: no winner fields at all — use non-warmup events that look
+  // like real round ends (match-start markers have neither winner nor reason).
+  const ends =
+    realEnds.length > 0
+      ? realEnds
+      : roundEnds
+          .filter((e) => !e.isWarmup && (e.winner != null || e.reason != null))
+          .sort((a, b) => a.tick - b.tick)
+  ends.forEach((e, i) => {
+    e.roundNumber = i + 1
+  })
+  if (ends.length === 0) return
+
+  // Each round_start belongs to the round whose end comes next.
+  const starts = roundStarts
+    .filter((s) => !s.isWarmup)
+    .sort((a, b) => a.tick - b.tick)
+  for (const s of starts) {
+    const end = ends.find((e) => e.tick >= s.tick)
+    s.roundNumber = end ? end.roundNumber : ends[ends.length - 1].roundNumber
+  }
+}
+
+/**
+ * Set row.roundNumber to the round whose window contains row.tick, using
+ * round_start ticks as lower bounds. Rows before the first start get 0.
+ */
+function assignRoundsByTick(rows: Row[], roundStarts: Row[]): void {
+  const starts = roundStarts
+    .filter((r) => r.roundNumber != null && r.roundNumber > 0)
+    .sort((a, b) => a.tick - b.tick)
+  if (starts.length === 0) return
+  for (const row of rows) {
+    let round = 0
+    for (const s of starts) {
+      if (row.tick != null && row.tick >= s.tick) round = s.roundNumber!
+      else break
+    }
+    row.roundNumber = round
+  }
+}
+
 export function demoExists(path: string): boolean {
   return existsSync(path)
 }
@@ -168,6 +223,13 @@ export function parseDemo(path: string): ParsedDemo {
   const roundEnds = normalizeRoundEvents(
     parseEvent(path, 'round_end', [], OTHER_EXTRAS),
   )
+  numberRounds(roundStarts, roundEnds)
+  // `total_rounds_played` on player_death/player_hurt counts COMPLETED
+  // rounds (0-indexed) and round fields vary by game version, so the real
+  // round number is derived from tick position instead.
+  assignRoundsByTick(deaths, roundStarts)
+  assignRoundsByTick(hurts, roundStarts)
+
   const grenadeRows = parseGrenades(path)
   const grenadeThrows = summarizeGrenades(grenadeRows)
 

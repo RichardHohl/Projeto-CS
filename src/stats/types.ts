@@ -45,10 +45,11 @@ export interface PlayerMatchStats {
 
 export interface RoundSummary {
   roundNumber: number
-  winner: TeamSide | null
+  winner: TeamSide | null // winning SIDE that round ('T'/'CT')
+  winnerTeam: 'A' | 'B' | null // 'A' = team that started on T, 'B' = started on CT
   endTick: number
-  tScoreAfter: number
-  ctScoreAfter: number
+  tScoreAfter: number // score of team A (started T) after this round
+  ctScoreAfter: number // score of team B (started CT)
 }
 
 export interface DamageRecord {
@@ -65,6 +66,10 @@ export interface MatchAnalysis {
   mapName: string
   serverName?: string
   totalRounds: number
+  // Wins by TEAM OF RECORD: scoreT = team that started the match on T
+  // (initial team_number 2), scoreCT = team that started on CT (3).
+  // Sides swap at halftime and possibly in overtime, so this is NOT the
+  // same as counting 'T'/'CT' round winners.
   scoreT: number
   scoreCT: number
   rounds: RoundSummary[]

@@ -32,12 +32,12 @@ for (const p of demo.players) {
   console.log(`  - ${p.name} (${p.steamid}) team=${p.teamNumber}`)
 }
 
-console.log(`\n=== SCORE: T ${match.scoreT} - ${match.scoreCT} CT (${match.totalRounds} rounds) ===`)
+console.log(`\n=== SCORE: TeamA(T-start) ${match.scoreT} - ${match.scoreCT} TeamB(CT-start) (${match.totalRounds} rounds) ===`)
 for (const r of match.rounds) {
   const reason = (demo.roundEnds.find((e) => e.roundNumber === r.roundNumber)?.reason as string) ?? ''
   console.log(
-    `  Round ${String(r.roundNumber).padStart(2)}: winner=${r.winner ?? '?'}${reason ? ` (${reason})` : ''}  ` +
-    `(T ${r.tScoreAfter} - ${r.ctScoreAfter} CT)`,
+    `  Round ${String(r.roundNumber).padStart(2)}: side=${r.winner ?? '?'} team=${r.winnerTeam ?? '?'}${reason ? ` (${reason})` : ''}  ` +
+    `(A ${r.tScoreAfter} - ${r.ctScoreAfter} B)`,
   )
 }
 

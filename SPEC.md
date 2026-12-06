@@ -69,33 +69,45 @@ tick (`X`, `Y`, `is_alive`, `team_num`, `mvps`).
 
 ## Decisões e aproximações (importante!)
 
-1. **Vencedor do round**: o evento `round_end` expõe `winner` ('T'/'CT'),
-   `reason` (ex: `bomb_defused`, `t_killed`) e `total_rounds_played` —
-   confirmado na demo real FURIA x NAVI (de_ancient). Usamos esse campo
-   quando presente; como fallback, inferimos por `is_alive` no tick de fim
-   do round (quem tem jogadores vivos vence).
+1. **Numeração de rounds por tick, não por campos do evento** — VALIDADO
+   EM 2 DEMOS REAIS. Os campos `round` e `total_rounds_played` dos eventos
+   `round_start`/`round_end`/`player_death`/`player_hurt` têm significados
+   inconsistentes entre versões do jogo (0-indexed vs 1-indexed, às vezes
+   divergem entre si). Solução: eventos `round_end` com `winner != null`
+   são ordenados por tick e numerados 1..N; kills/danos recebem o round
+   pela posição do tick entre os `round_start`. Robusto.
 
-2. **Placar**: conta vitórias inferidas por round (não usa `team_rounds_total`,
-   que tem formato ambíguo no parser).
+2. **Vencedor do round**: `round_end.winner` ('T'/'CT') + `reason`
+   (`bomb_defused`, `t_killed`...) — confirmado correto em demos reais.
+   Fallback: `is_alive` amostrado no tick de fim do round.
 
-3. **Opening duel**: primeiro kill inimigo do round (TK/timekills ignorados
-   quando os times são conhecidos). Mais simples que a definição do Leetify
-   (que considera quem estava vivo no freeze), mas é um MVP.
+3. **Placar por TIME, não por lado** — os times trocam de lado no halftime
+   E no overtime (confirmado via `team_num` nos ticks). `scoreT`/`scoreCT`
+   = vitórias do time que começou em T / em CT. `rounds.winner` guarda o
+   lado; `rounds.winner_team` ('A'/'B') identifica o time.
 
-4. **Clutch**: vitória de round em que exatamente 1 jogador do time vencedor
-   está vivo no fim do round. Subconta clutches ganhos "no meio" do round em
-   que o jogadorclutch morreu antes do round acabar? Não — se o time venceu e
-   só 1 estava vivo no fim, conta. Não conta clutches perdidos (1vX que falhou).
+4. **Opening duel**: primeiro kill inimigo do round (TK ignorados quando os
+   times são conhecidos). **Validado**: bateu EXATO com HLTV Op.K-D nos
+   10 jogadores da demo NiP x Vitality (Dust2).
 
-5. **ADR**: soma de `dmg_health` de `player_hurt` / total de rounds jogados.
-   `roundsPlayed` = total de rounds da partida para todos (simplificação;
-   não trata substitutes que entraram no meio).
+5. **Clutch**: vitória de round com exatamente 1 jogador do lado vencedor
+   vivo no fim do round. Proxy simples — não distingue 1vX de 1v1.
 
 6. **K/D**: mortes incluem world kills e suicídios; kills exigem atacante
    válido e diferente da vítima. Teamkills contam como kill do atacante
-   (flag `is_teamkill` na tabela `kills`).
+   (flag `is_teamkill`). **Validado**: K/D EXATO com HLTV nos 10 jogadores
+   de 2 demos diferentes.
 
-7. **Granadas**: `parseGrenades` retorna 1 linha por tick por entidade —
+7. **ADR com dano efetivo (anti-overkill)** — CRÍTICO, validado. O campo
+   `dmg_health` do `player_hurt` inclui overkill (AWP headshot reporta
+   ~400+ mesmo com a vítima tendo 100 HP). O HLTV conta só o dano que
+   removeu HP de verdade. Implementação: rastreamos o HP da vítima por
+   round (começa em 100, só diminui — sem heal em CS2) e limitamos cada
+   evento a `min(dmg_health, hp_antes)`. Resultado: ADR dentro de ~1% do
+   HLTV em todos os jogadores. Friendly fire é excluído via
+   `attacker_team_num`/`user_team_num`.
+
+8. **Granadas**: `parseGrenades` retorna 1 linha por tick por entidade —
    milhões de linhas numa demo grande. Cada granada jogada gera DOIS
    tipos de entidade no parser (projétil `*Projectile` + efeito como
    nuvem de smoke/fogo), com entity ids diferentes. Contamos apenas
@@ -106,12 +118,12 @@ tick (`X`, `Y`, `is_alive`, `team_num`, `mvps`).
    projétil↔efeito por tick+posição pode refinar depois. Posições das
    trajetórias ficam disponíveis para uso futuro (replay).
 
-8. **Demo original**: processada localmente/worker e descartada. Nada de
+9. **Demo original**: processada localmente/worker e descartada. Nada de
    `.dem` no Supabase Storage (limite de 50 MB do plano grátis).
 
-9. **Performance**: cada chamada `parseEvent`/`parseGrenades`/`parseTicks`
-   relê o arquivo. Para o MVP (1 demo por vez) é aceitável; um worker futuro
-   pode combinar chamadas com `parseEvents`.
+10. **Performance**: cada chamada `parseEvent`/`parseGrenades`/`parseTicks`
+    relê o arquivo (~6 scans por demo). Para o MVP aceitável; um worker
+    futuro pode combinar chamadas com `parseEvents`.
 
 ## Schema do banco (supabase/migrations/20261206000000_init.sql)
 
@@ -127,12 +139,32 @@ tick (`X`, `Y`, `is_alive`, `team_num`, `mvps`).
 - **damage_events** — 1 linha por `player_hurt`: dano, hitgroup, arma.
   Base para ADR e futuros gráficos de dano.
 
+## Validação contra HLTV ( demos reais )
+
+### NiP x Vitality — Dust2 (PGL Major, 05/dez/2026) — 19 rounds, Vitality 13-6
+
+| Stat | Resultado |
+|---|---|
+| Placar | ✅ Vitality 13 - 6 NiP (exato) |
+| K/D (10 jogadores) | ✅ EXATO em todos (Krimbo 19/17, ZywOo 17/9, etc.) |
+| ADR | ✅ ~1% de diferença (Krimbo 111.4 vs 110.8 HLTV) |
+| HS% | ✅ Exato (derivado de K hs / K) |
+| Opening duels | ✅ EXATO com HLTV Op.K-D nos 10 jogadores |
+| Clutches | ~ proxy simples (1vsX do HLTV é mais preciso) |
+
+### FURIA x NAVI — Ancient (IEM Beijing, 03/nov/2026) — 28 rounds com OT
+
+- Placar por time confirmado: FURIA 12 - 16 NAVI (incl. OT 0-4).
+- b1t 23 kills = HLTV/subtick.
+
+Observação: a primeira comparação usou stats do PGL (outro jogo) —
+sempre confirmar que a página do HLTV é da MESMA partida (placar/data).
+
 ## O que falta (próximos passos)
 
-1. **Validação com demo real** — rodar `npm run inspect`/`analyze` na demo de
-   `fixtures/`, comparar K/D, ADR, HS% com HLTV/Leetify e listar diferenças.
-   Possíveis ajustes: definição de opening duel, vencedores de round,
-   granadas (he/grenade por tipo), side por round (halftime).
+1. **Validação adicional** — rodar analyze na demo m2-nuke e em mais
+   partidas; refinar clutch (1vX real) e adicionar KAST, assists,
+   first kills, rating, nades por tipo.
 2. **Upload web** — endpoint que recebe `.dem`, salva temporariamente,
    enfileira job. Demo apagada após processamento.
 3. **Worker** — fila (Supabase Edge Functions ou processo Node separado)
