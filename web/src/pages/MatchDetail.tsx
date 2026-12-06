@@ -9,6 +9,7 @@ interface Match {
   score_t: number
   score_ct: number
   demo_filename: string | null
+  replay_path: string | null
   created_at: string
 }
 interface MatchPlayer {
@@ -73,6 +74,11 @@ export default function MatchDetail() {
     if (!id || deleting) return
     if (!window.confirm('Excluir esta partida e todos os dados dela (scoreboard, rounds, replay)? Essa ação não pode ser desfeita.')) return
     setDeleting(true)
+    // remove the replay file from Storage first (owner delete policy),
+    // then the match row (cascades rounds/kills/etc.)
+    if (match?.replay_path) {
+      await supabase.storage.from('replays').remove([match.replay_path])
+    }
     const { error } = await supabase.from('matches').delete().eq('id', id)
     if (error) {
       window.alert(`Erro ao excluir: ${error.message}`)

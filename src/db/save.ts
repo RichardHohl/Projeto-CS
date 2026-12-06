@@ -1,4 +1,5 @@
 import { getServiceClient } from './client.js'
+import { saveReplayFile } from '../replay/store.js'
 import type { MatchAnalysis } from '../stats/types.js'
 
 /**
@@ -28,6 +29,19 @@ export async function saveMatch(
     .single()
   if (matchErr) throw new Error(`insert matches: ${matchErr.message}`)
   const matchId: string = matchRow.id
+
+  // Position samples are too big for Postgres (~6-12 MB/match of JSONB) —
+  // they go to Supabase Storage as one gzipped file per match. Postgres
+  // keeps only stats/metadata. Failure here fails the job: a match
+  // without replay data is not what the user paid attention for.
+  const replayPath = await saveReplayFile(match, matchId, userId)
+  if (replayPath) {
+    const { error: rpErr } = await supabase
+      .from('matches')
+      .update({ replay_path: replayPath })
+      .eq('id', matchId)
+    if (rpErr) throw new Error(`update matches.replay_path: ${rpErr.message}`)
+  }
 
   const { error: playersErr } = await supabase.from('players').upsert(
     match.players.map((p) => ({
@@ -82,7 +96,7 @@ export async function saveMatch(
       bomb_planted_tick: r.bombPlantedTick ?? null,
       bomb_defused_tick: r.bombDefusedTick ?? null,
       bomb_exploded_tick: r.bombExplodedTick ?? null,
-      positions: r.positions ?? null,
+      positions: null, // replay positions live in Storage (see replay_path)
     })),
   )
   if (roundsErr) throw new Error(`insert rounds: ${roundsErr.message}`)

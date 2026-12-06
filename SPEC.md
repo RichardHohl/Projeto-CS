@@ -343,3 +343,48 @@ npm run typecheck   # TypeScript strict
   animação do X).
 - Validação visual fina dos radares pendente (spawns conferem; kills
   ainda não foram conferidos um a um no mapa).
+
+## Fase 5 — Produção/beta fechado (Passo 0: replay no Storage)
+
+### Medição (3 demos de fixtures)
+
+| Demo | JSON positions | gzip -9 | brotli-11 |
+|---|---|---|---|
+| Dust2 (19r) | 7.49 MB | 1.26 MB | 0.95 MB |
+| Ancient (28r) | 11.78 MB | 1.81 MB | 1.30 MB |
+| Nuke (18r) | 6.54 MB | 0.95 MB | 0.69 MB |
+
+Escolhido **gzip** (~1-1.8 MB/partida): `DecompressionStream('gzip')` é
+nativo no browser; brotli não tem suporte garantido no frontend. Delta/
+binary encoding não compensa a complexidade para ~1 MB.
+
+### Arquitetura nova
+
+- `src/replay/store.ts`: `buildReplayPayload` -> `{v:1, rounds:{n:
+  CompactSample[]}}` -> gzip -> upload em bucket privado `replays` no
+  caminho `<user_id>/<match_id>.json.gz`. Bucket criado lazy pela
+  service role; policies RLS dão SELECT/DELETE só ao dono (migration
+  `20261211000000_phase5_replay_storage.sql`).
+- `saveMatch`: sobe o arquivo, grava `matches.replay_path`, e insere
+  `rounds.positions = NULL` (coluna mantida p/ partidas antigas — o
+  replay faz fallback para ela quando `replay_path` é nulo).
+- Replay.tsx: baixa o arquivo uma vez (signed URL 10min), descomprime
+  no browser e fatia por round em memória. Fallback legado mantido.
+- Delete de partida remove o objeto do Storage antes do cascade.
+- Falha no upload do replay **falha o job** (match sem replay não é o
+  esperado; erro fica claro no job).
+
+### Capacidade estimada (plano gratuito)
+
+- **Storage 1 GB** / ~1.3 MB por replay ≈ **~700 partidas** (binding).
+- **DB 500 MB** sem positions: stats+metadata ~0.3-1 MB/partida
+  ≈ 500-1500 partidas — Storage é o limite primeiro.
+- **Egress 5 GB/mês** (org, DB+Storage): ~1.3 MB por replay aberto ≈
+  ~3800 visualizações/mês — folga total para beta.
+- Limites confirmados na doc oficial (billing org-based): 500 MB DB,
+  1 GB Storage, 5 GB egress, 50k MAU, **máx. 2 projetos ativos**,
+  pausa após 1 semana sem atividade, sem backups no free.
+- **Auth e-mail padrão: 2 e-mails/hora e só para e-mails da equipe do
+  projeto** — insuficiente para cadastro de usuários do beta. Opções:
+  SMTP externo gratuito (Brevo 300/dia etc.) ou admin criar usuários
+  manualmente. Decisão pendente do usuário.

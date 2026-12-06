@@ -10,6 +10,11 @@ interface Match {
   score_t: number
   score_ct: number
   total_rounds: number
+  replay_path: string | null
+}
+interface ReplayFile {
+  v: 1
+  rounds: Record<string, CompactSample[]>
 }
 interface RoundRow {
   round_number: number
@@ -51,6 +56,8 @@ export default function Replay() {
   const [players, setPlayers] = useState<MatchPlayer[]>([])
   const [roundNum, setRoundNum] = useState(1)
   const [detail, setDetail] = useState<RoundDetail | null>(null)
+  const [replayData, setReplayData] = useState<ReplayFile | null>(null)
+  const [replayState, setReplayState] = useState<'none' | 'loading' | 'ready' | 'legacy'>('none')
   const [kills, setKills] = useState<Kill[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -77,7 +84,7 @@ export default function Replay() {
   useEffect(() => {
     if (!id) return
     Promise.all([
-      supabase.from('matches').select('id, map_name, score_t, score_ct, total_rounds').eq('id', id).single(),
+      supabase.from('matches').select('id, map_name, score_t, score_ct, total_rounds, replay_path').eq('id', id).single(),
       supabase.from('rounds').select('round_number, winner, bomb_planted_tick, bomb_defused_tick, bomb_exploded_tick, end_tick').eq('match_id', id).order('round_number'),
       supabase.from('match_players').select('steamid64, side, players(name)').eq('match_id', id),
       supabase.from('kills').select('id, round_number, tick, attacker_name, attacker_steamid, victim_name, victim_steamid, weapon, headshot, is_teamkill').eq('match_id', id),
@@ -90,29 +97,77 @@ export default function Replay() {
     })
   }, [id])
 
-  // load positions + ticks for the selected round
+  // load the compressed replay file from Storage once per match
+  useEffect(() => {
+    if (!match?.replay_path) {
+      setReplayState('none')
+      return
+    }
+    let cancelled = false
+    setReplayState('loading')
+    ;(async () => {
+      try {
+        const { data: signed, error } = await supabase.storage
+          .from('replays')
+          .createSignedUrl(match.replay_path!, 60 * 10)
+        if (error || !signed?.signedUrl) throw new Error(error?.message ?? 'sem URL')
+        const res = await fetch(signed.signedUrl)
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const buf = await res.arrayBuffer()
+        // gunzip via the browser's built-in DecompressionStream
+        const ds = new DecompressionStream('gzip')
+        const stream = new Blob([buf]).stream().pipeThrough(ds)
+        const text = await new Response(stream).text()
+        if (!cancelled) {
+          setReplayData(JSON.parse(text) as ReplayFile)
+          setReplayState('ready')
+        }
+      } catch (e) {
+        console.error('replay load failed', e)
+        if (!cancelled) setReplayState('none')
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [match?.replay_path])
+
+  // positions for the selected round: Storage file (new) or rounds.positions (legacy)
   useEffect(() => {
     if (!id || rounds.length === 0) return
     const r = rounds.find((x) => x.round_number === roundNum)
     if (!r) return
     setDetail(null)
+
+    const applyPositions = (positions: CompactSample[] | null | undefined) => {
+      const d: RoundDetail = { ...r, positions: positions ?? null }
+      setDetail(d)
+      const first = positions?.[0]?.[0]
+      const startTick = first ?? Math.max(0, (r.end_tick ?? 0) - TICK_RATE * 60)
+      tickRef.current = startTick
+      setTick(startTick)
+      setPlaying(false)
+    }
+
+    if (replayState === 'ready' && replayData) {
+      applyPositions(replayData.rounds[String(roundNum)] ?? [])
+      return
+    }
+    if (replayState === 'loading') return // wait for the file
+    if (replayState === 'none' && match?.replay_path) return // load failed; nothing to show
+
+    // legacy path: positions column still populated (matches saved before Phase 5)
+    setReplayState('legacy')
     supabase
       .from('rounds')
-      .select('round_number, winner, bomb_planted_tick, bomb_defused_tick, bomb_exploded_tick, end_tick, positions')
+      .select('positions')
       .eq('match_id', id)
       .eq('round_number', roundNum)
       .single()
       .then(({ data }) => {
-        const d = data as RoundDetail | null
-        setDetail(d)
-        // start tick = first sample tick (or end_tick - 60s fallback)
-        const first = d?.positions?.[0]?.[0]
-        const startTick = first ?? Math.max(0, (d?.end_tick ?? 0) - TICK_RATE * 60)
-        tickRef.current = startTick
-        setTick(startTick)
-        setPlaying(false)
+        applyPositions((data as { positions?: CompactSample[] | null } | null)?.positions)
       })
-  }, [id, roundNum, rounds])
+  }, [id, roundNum, rounds, replayState, replayData, match?.replay_path])
 
   const roundKills = useMemo(
     () => kills.filter((k) => k.round_number === roundNum).sort((a, b) => (a.tick ?? 0) - (b.tick ?? 0)),
