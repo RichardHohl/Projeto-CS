@@ -160,6 +160,14 @@ tick (`X`, `Y`, `is_alive`, `team_num`, `mvps`).
     `assister_steamid`/`assister_team_num`/`assistedflash`. Só contamos
     assists de INIMIGO (assister de time diferente da vítima) — mesmo
     filtro do ADR. Flash assists = assists com `assistedflash`.
+    INVESTIGADO na validação Dust2: testamos assists por dano causado
+    (qualquer dano / ≥40 HP / janelas de 10-35s antes da morte / união
+    com crédito nativo) — nenhuma variante chegou perto do HLTV
+    (melhor erro L1 = 14). O HLTV não publica a definição exata; o
+    crédito nativo foi o mais próximo (erro L1 = 10, total 57 vs 65).
+    Detalhe: o HLTV migrou para **Rating 3.0** em 2025 — os valores de
+    assist/rating exibidos hoje seguem regras novas (ex.: "40 damage
+    for all purposes"), o que explica parte da divergência.
 
 12. **KAST** — % de rounds com Kill (inimigo, sem TK), Assist, Sobrevivência
     (vivo no fim do round) ou Morte Trocada. Trade: um teammate do morto
@@ -167,8 +175,12 @@ tick (`X`, `Y`, `is_alive`, `team_num`, `mvps`).
     usada pelo HLTV/Leetify.
 
 13. **Rating** — "Rating 2.0 (aproximação)": a fórmula oficial do HLTV é
-    CONFIDENCIAL. Usamos a fórmula reverse-engineered pela comunidade
-    (dave.xn--tckwe / flashed.gg), amplamente validada:
+    CONFIDENCIAL — e o HLTV migrou para **Rating 3.0** (out/2025), que usa
+    sub-ratings incluindo Round Swing (win-probability por kill) —
+    impossível de reproduzir sem os modelos de dados deles. Mantemos a
+    fórmula reverse-engineered do 2.0 como métrica própria de performance:
+    usar para ranquear dentro da partida, não para bater valor-a-valor
+    com o site.
 
         impact  = 2.13*KPR + 0.42*APR - 0.41
         rating  = 0.0073*KAST% + 0.3591*KPR - 0.5329*DPR
@@ -226,7 +238,11 @@ herdam o isolamento via `EXISTS` no match pai.
 | ADR | ✅ ~1% de diferença (Krimbo 111.4 vs 110.8 HLTV) |
 | HS% | ✅ Exato (derivado de K hs / K) |
 | Opening duels | ✅ EXATO com HLTV Op.K-D nos 10 jogadores |
-| Clutches | ~ proxy simples (1vsX do HLTV é mais preciso) |
+| KAST | ✅ 7/10 exatos; 3 com diferença de 1-2 rounds (sjuush -10pp, stavn +10.5pp, adamb +5.3pp) — provável diferença na definição de trade/survive |
+| Assists | ~ crédito nativo do jogo; HLTV conta mais (ZywOo 6 vs 11, apEX 8 vs 10) — HLTV parece usar dano causado, definição exata não é pública |
+| Flash assists | ~ nativo `assistedflash` (ZywOo 1 vs 6 HLTV) |
+| Rating | ~ nossa fórmula é Rating **2.0** approx.; HLTV hoje exibe **Rating 3.0** (fórmula diferente) — comparar tendencias, não valores |
+| Multikills/clutch/util | sem referência HLTV ainda |
 
 ### FURIA x NAVI — Ancient (IEM Beijing, 03/nov/2026) — 28 rounds com OT
 
