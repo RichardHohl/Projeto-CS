@@ -446,16 +446,17 @@ export default function Replay() {
       </header>
 
       <div className="replay-controls card">
-        <label>
-          Round
-          <select value={roundNum} onChange={(e) => setRoundNum(Number(e.target.value))}>
-            {rounds.map((r) => (
-              <option key={r.round_number} value={r.round_number}>
-                {r.round_number}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="round-picker">
+          {rounds.map((r) => (
+            <button
+              key={r.round_number}
+              className={r.round_number === roundNum ? 'active' : ''}
+              onClick={() => setRoundNum(r.round_number)}
+            >
+              {r.round_number}
+            </button>
+          ))}
+        </div>
         {detail && !detail.positions?.length && (
           <span className="muted small">Sem dados de posição (partida antiga — faça novo upload)</span>
         )}
