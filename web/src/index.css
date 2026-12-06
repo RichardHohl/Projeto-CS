@@ -165,7 +165,7 @@ table.table th.sortable:hover { color: var(--text); }
 
 .round-picker {
   display: flex; flex-direction: column; gap: 0.3rem;
-  flex: 1; min-width: 200px;
+  flex: 1 1 100%; min-width: 200px;
 }
 .round-row { display: flex; gap: 0.3rem; flex-wrap: wrap; justify-content: space-between; }
 .round-picker button {
