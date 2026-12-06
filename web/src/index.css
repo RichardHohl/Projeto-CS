@@ -125,12 +125,10 @@ table.table th.sortable:hover { color: var(--text); }
 }
 .timeline input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none;
-  width: 14px; height: 14px; border-radius: 50%;
-  background: #fff; border: 2px solid #0b0d10; cursor: pointer;
+  width: 0; height: 0; border: none; cursor: pointer;
 }
 .timeline input[type='range']::-moz-range-thumb {
-  width: 12px; height: 12px; border-radius: 50%;
-  background: #fff; border: 2px solid #0b0d10; cursor: pointer;
+  width: 0; height: 0; border: none; cursor: pointer;
 }
 .timeline input[type='range']::-moz-range-track { background: transparent; }
 .timeline input[type='range']:disabled { opacity: 0.4; cursor: default; }
