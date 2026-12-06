@@ -48,22 +48,23 @@ if [ ! -f "$PKG/node.exe" ]; then
   cp /tmp/nodewin/node.exe "$PKG/node.exe"
 fi
 
-if [ ! -f "$PKG/start.bat" ]; then
 cat > "$PKG/start.bat" <<'BAT'
 @echo off
 cd /d "%~dp0app"
 title CS2 Demo Analyzer
 echo ============================================
-echo   CS2 Demo Analyzer - abrindo no navegador...
+echo   CS2 Demo Analyzer
 echo   NAO FECHE ESTA JANELA enquanto usa o app.
 echo ============================================
-start "" "http://localhost:8787"
+echo.
+echo Iniciando servidor...
+rem Abre o navegador apos o servidor iniciar
+start "" /min cmd /c "timeout /t 3 >nul & start http://localhost:8787"
 ..\node.exe server.cjs
 echo.
 echo O servidor foi encerrado.
 pause
 BAT
-fi
 
 if [ ! -f "$PKG/LEIA-ME.txt" ]; then
 cat > "$PKG/LEIA-ME.txt" <<'TXT'
