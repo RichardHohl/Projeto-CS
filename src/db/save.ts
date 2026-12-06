@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import ws from 'ws'
 import type { MatchAnalysis } from '../stats/types.js'
 
 let client: SupabaseClient | null = null
@@ -12,7 +13,12 @@ function getClient(): SupabaseClient {
       'Missing SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY. Copy .env.example to .env and fill them in.',
     )
   }
-  client = createClient(url, key, { auth: { persistSession: false } })
+  // Node 20 has no native WebSocket; supabase-js needs `ws` for its
+  // realtime client even though we only use PostgREST here.
+  client = createClient(url, key, {
+    auth: { persistSession: false },
+    realtime: { transport: ws },
+  } as any)
   return client
 }
 
