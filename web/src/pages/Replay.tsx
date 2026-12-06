@@ -421,7 +421,18 @@ export default function Replay() {
   const elapsedSec = tickRange.end > tickRange.start ? (tick - tickRange.start) / TICK_RATE : 0
   const totalSec = tickRange.end > tickRange.start ? (tickRange.end - tickRange.start) / TICK_RATE : 0
   const fillPct = tickRange.end > tickRange.start ? ((tick - tickRange.start) / (tickRange.end - tickRange.start)) * 100 : 0
-  const bombPlanted = detail?.bomb_planted_tick != null && tick >= detail.bomb_planted_tick
+  const span = tickRange.end - tickRange.start
+  const plantPct = detail?.bomb_planted_tick != null && span > 0
+    ? Math.min(100, Math.max(0, ((detail.bomb_planted_tick - tickRange.start) / span) * 100))
+    : 100
+  // pre-plant: accent fill over dark; post-plant zone is red (dim until watched)
+  const preFill = Math.min(fillPct, plantPct)
+  const postFill = Math.max(fillPct, plantPct)
+  const barBg = `linear-gradient(to right,
+    #4f8cff 0%, #4f8cff ${preFill}%,
+    #2a2f38 ${preFill}%, #2a2f38 ${plantPct}%,
+    #ff5252 ${plantPct}%, #ff5252 ${postFill}%,
+    #5a2626 ${postFill}%, #5a2626 100%)`
 
   return (
     <div className="page replay">
@@ -469,9 +480,7 @@ export default function Replay() {
               value={tick}
               onChange={(e) => seek(Number(e.target.value))}
               disabled={!detail?.positions?.length}
-              style={{
-                background: `linear-gradient(to right, ${bombPlanted ? '#ff5252' : '#4f8cff'} ${fillPct}%, #2a2f38 ${fillPct}%)`,
-              }}
+              style={{ background: barBg }}
             />
             <div className="timeline-markers">
               {roundKills.map((k) => {
