@@ -138,7 +138,9 @@ table.table th.sortable:hover { color: var(--text); }
 .timeline-markers { position: relative; height: 10px; margin-top: -6px; }
 .replay-transport {
   display: flex; align-items: center; gap: 0.75rem; margin-top: 0.6rem;
+  flex-wrap: wrap;
 }
+.round-picker { flex-basis: 100%; margin-top: 0.4rem; }
 .play-btn { min-width: 92px; }
 .time { font-variant-numeric: tabular-nums; font-size: 0.9rem; }
 .marker { position: absolute; width: 3px; height: 10px; border-radius: 2px; transform: translateX(-50%); }

@@ -445,22 +445,11 @@ export default function Replay() {
         </nav>
       </header>
 
-      <div className="replay-controls card">
-        <div className="round-picker">
-          {rounds.map((r) => (
-            <button
-              key={r.round_number}
-              className={r.round_number === roundNum ? 'active' : ''}
-              onClick={() => setRoundNum(r.round_number)}
-            >
-              {r.round_number}
-            </button>
-          ))}
-        </div>
-        {detail && !detail.positions?.length && (
+      {detail && !detail.positions?.length && (
+        <div className="replay-controls card">
           <span className="muted small">Sem dados de posição (partida antiga — faça novo upload)</span>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="replay-main">
         <div className="replay-canvas-wrap">
@@ -494,6 +483,17 @@ export default function Replay() {
             <span className="time mono">
               {fmt(elapsedSec)} / {fmt(totalSec)}
             </span>
+            <div className="round-picker">
+              {rounds.map((r) => (
+                <button
+                  key={r.round_number}
+                  className={r.round_number === roundNum ? 'active' : ''}
+                  onClick={() => setRoundNum(r.round_number)}
+                >
+                  {r.round_number}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
