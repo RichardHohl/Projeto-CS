@@ -48,6 +48,8 @@ interface Round {
   winner_team: 'A' | 'B' | null
   t_score_after: number | null
   ct_score_after: number | null
+  bomb_exploded_tick: number | null
+  bomb_defused_tick: number | null
 }
 interface Kill {
   id: number
