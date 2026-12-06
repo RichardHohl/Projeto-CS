@@ -527,7 +527,7 @@ export default function Replay() {
               {rounds.map((r) => (
                 <button
                   key={r.round_number}
-                  className={`${r.round_number === roundNum ? 'active' : ''} won-${r.winner_team ?? 'none'}`}
+                  className={`${r.round_number === roundNum ? 'active' : ''} won-${r.winner ?? 'none'}`}
                   onClick={() => setRoundNum(r.round_number)}
                 >
                   {r.round_number}

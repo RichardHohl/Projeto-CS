@@ -249,7 +249,7 @@ export default function MatchDetail() {
         {rounds.map((r) => {
           const rk = killsByRound.get(r.round_number) ?? []
           return (
-            <li key={r.round_number} className={`card round-card won-${r.winner_team ?? 'none'}`}>
+            <li key={r.round_number} className={`card round-card won-${r.winner ?? 'none'}`}>
               <div className="row">
                 <strong>
                   Round {r.round_number}
@@ -261,7 +261,7 @@ export default function MatchDetail() {
                   )}
                 </strong>
                 <span className="muted small">
-                  venceu: {r.winner_team === 'A' ? 'Time A (início T)' : r.winner_team === 'B' ? 'Time B (início CT)' : r.winner ?? '—'}
+                  venceu: {r.winner ?? '—'}
                 </span>
               </div>
               {rk.length > 0 && (
